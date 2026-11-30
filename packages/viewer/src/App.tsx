@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import { validateFlow, type FlowDocument, type Issue } from "@flowlens/schema";
 import { FlowCanvas } from "./canvas/FlowCanvas";
+import { Breadcrumbs } from "./breadcrumbs/Breadcrumbs";
+import { resolveScope } from "./scope";
 
 export default function App() {
   const [doc, setDoc] = useState<FlowDocument | null>(null);
   const [errors, setErrors] = useState<Issue[]>([]);
+  const [path, setPath] = useState<string[]>([]);
 
   useEffect(() => {
     fetch("/mock/voice-notes.flow.json")
@@ -26,14 +29,20 @@ export default function App() {
     );
   if (!doc) return <div className="p-6 text-slate-500">Loading…</div>;
 
+  const { view, trail } = resolveScope(doc, path);
+  const key = path.join("/") || "root";
+
   return (
     <div className="flex h-full flex-col">
       <header className="border-b border-slate-200 bg-white px-5 py-3">
         <div className="text-sm text-slate-500">{doc.project.name}</div>
-        <div className="font-semibold">{doc.title}</div>
+        <Breadcrumbs trail={trail} onGo={setPath} />
       </header>
       <main className="min-h-0 flex-1">
-        <FlowCanvas children={doc.children} edges={doc.edges} />
+        {/* key remounts the canvas per level so it re-fits and replays the zoom-in animation */}
+        <div key={key} className="fl-zoom h-full">
+          <FlowCanvas children={view.children} edges={view.edges} onDrill={(id) => setPath([...path, id])} />
+        </div>
       </main>
     </div>
   );
