@@ -9,15 +9,16 @@ const KIND_LABEL: Record<FlowNode["kind"], string> = {
   actor: "Outside", system: "System", feature: "Feature", step: "Step", module: "File",
 };
 
-type NodeData = { node: FlowNode; drillable: boolean; selected: boolean };
+type NodeData = { node: FlowNode; drillable: boolean; selected: boolean; flagged: boolean };
 
 function FlowNodeView({ data }: NodeProps<Node<NodeData>>) {
-  const { node, drillable, selected } = data;
+  const { node, drillable, selected, flagged } = data;
   return (
     <div style={{ width: NODE_W, height: NODE_H }}
-      className={`glass flex cursor-pointer items-center gap-3 rounded-xl px-3 ${selected ? "glass-selected" : "glass-hover"}`}>
+      className={`glass relative flex cursor-pointer items-center gap-3 rounded-xl px-3 ${selected ? "glass-selected" : "glass-hover"}`}>
       <Handle type="target" position={Position.Left} />
       <div className="neon-text"><Icon name={node.icon} /></div>
+      {flagged && <span title="Security finding here" aria-label="Security finding here" className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold text-black" style={{ background: "var(--danger)", boxShadow: "0 0 12px var(--danger)" }}>!</span>}
       <div className="min-w-0">
         <div className="truncate text-sm font-semibold tracking-wide text-[var(--ink)]">{node.label}</div>
         <div className="label-caps">
@@ -44,15 +45,15 @@ function RefitOnPanelChange({ open }: { open: boolean }) {
   return null;
 }
 
-export function FlowCanvas({ children, edges, selectedId, onSelect, onDrill }: {
-  children: FlowNode[]; edges: FlowEdge[]; selectedId: string | null;
+export function FlowCanvas({ children, edges, selectedId, flagged, onSelect, onDrill }: {
+  children: FlowNode[]; edges: FlowEdge[]; selectedId: string | null; flagged: Set<string>;
   onSelect: (id: string | null) => void; onDrill: (id: string) => void;
 }) {
   const { rfNodes, rfEdges } = useMemo(() => {
     const pos = layoutScope(children, edges);
     const rfNodes: Node<NodeData>[] = children.map((n) => ({
       id: n.id, type: "flow", position: pos.get(n.id)!,
-      data: { node: n, drillable: canDrill(n), selected: n.id === selectedId },
+      data: { node: n, drillable: canDrill(n), selected: n.id === selectedId, flagged: flagged.has(n.id) },
     }));
     let backCount = 0;
     const rfEdges: Edge[] = edges.map((e) => {
@@ -70,7 +71,7 @@ export function FlowCanvas({ children, edges, selectedId, onSelect, onDrill }: {
       };
     });
     return { rfNodes, rfEdges };
-  }, [children, edges, selectedId]);
+  }, [children, edges, selectedId, flagged]);
 
   return (
     <ReactFlow nodes={rfNodes} edges={rfEdges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.2 }}
