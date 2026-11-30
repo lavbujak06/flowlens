@@ -2,12 +2,15 @@ import { useEffect, useState } from "react";
 import { validateFlow, type FlowDocument, type Issue } from "@flowlens/schema";
 import { FlowCanvas } from "./canvas/FlowCanvas";
 import { Breadcrumbs } from "./breadcrumbs/Breadcrumbs";
+import { Inspector } from "./inspector/Inspector";
 import { resolveScope } from "./scope";
 
 export default function App() {
   const [doc, setDoc] = useState<FlowDocument | null>(null);
   const [errors, setErrors] = useState<Issue[]>([]);
   const [path, setPath] = useState<string[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const go = (next: string[]) => { setPath(next); setSelectedId(null); };
 
   useEffect(() => {
     fetch("/mock/voice-notes.flow.json")
@@ -31,18 +34,21 @@ export default function App() {
 
   const { view, trail } = resolveScope(doc, path);
   const key = path.join("/") || "root";
+  const selected = view.children.find((c) => c.id === selectedId) ?? null;
 
   return (
     <div className="flex h-full flex-col">
       <header className="border-b border-slate-200 bg-white px-5 py-3">
         <div className="text-sm text-slate-500">{doc.project.name}</div>
-        <Breadcrumbs trail={trail} onGo={setPath} />
+        <Breadcrumbs trail={trail} onGo={go} />
       </header>
-      <main className="min-h-0 flex-1">
+      <main className="flex min-h-0 flex-1">
         {/* key remounts the canvas per level so it re-fits and replays the zoom-in animation */}
-        <div key={key} className="fl-zoom h-full">
-          <FlowCanvas children={view.children} edges={view.edges} onDrill={(id) => setPath([...path, id])} />
+        <div key={key} className="fl-zoom h-full min-w-0 flex-1">
+          <FlowCanvas children={view.children} edges={view.edges} selectedId={selectedId}
+            onSelect={setSelectedId} onDrill={(id) => go([...path, id])} />
         </div>
+        {selected && <Inspector node={selected} onClose={() => setSelectedId(null)} onDrill={() => go([...path, selected.id])} />}
       </main>
     </div>
   );
