@@ -26,3 +26,29 @@ export function resolveScope(doc: FlowDocument, path: string[]): { view: ScopeVi
 export function canDrill(node: FlowNode): boolean {
   return node.kind !== "module" && node.kind !== "actor" && !!node.children?.length;
 }
+
+/** Ids from the top down to (and including) the node, or null if it isn't in the tree. */
+export function findNodePath(nodes: FlowNode[], id: string, trail: string[] = []): string[] | null {
+  for (const n of nodes) {
+    if (n.id === id) return [...trail, n.id];
+    if (n.kind !== "module" && n.kind !== "actor" && n.children) {
+      const hit = findNodePath(n.children, id, [...trail, n.id]);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+/** Every quiz question in the document, for the overall score. */
+export function allQuestions(doc: FlowDocument): QuizQuestion[] {
+  const out: QuizQuestion[] = [...doc.quiz];
+  const walk = (nodes: FlowNode[]) => {
+    for (const n of nodes) {
+      if (n.kind === "module" || n.kind === "actor") continue;
+      out.push(...(n.quiz ?? []));
+      if (n.children) walk(n.children);
+    }
+  };
+  walk(doc.children);
+  return out;
+}
