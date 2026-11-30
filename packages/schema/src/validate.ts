@@ -1,0 +1,24 @@
+import { FlowDocumentSchema } from "./zod.js";
+import { crossCheck, type Issue } from "./checks.js";
+import type { FlowDocument } from "./types.js";
+
+export interface ValidationResult {
+  ok: boolean;
+  doc?: FlowDocument;
+  issues: Issue[];
+}
+
+/** Schema first; cross-checks only run if the shape is valid. */
+export function validateFlow(input: unknown): ValidationResult {
+  const parsed = FlowDocumentSchema.safeParse(input);
+  if (!parsed.success) {
+    const issues: Issue[] = parsed.error.issues.map((i) => ({
+      level: "error",
+      path: "$" + i.path.map((p) => (typeof p === "number" ? `[${p}]` : `.${p}`)).join(""),
+      message: i.message,
+    }));
+    return { ok: false, issues };
+  }
+  const issues = crossCheck(parsed.data);
+  return { ok: !issues.some((i) => i.level === "error"), doc: parsed.data, issues };
+}
