@@ -16,37 +16,37 @@ const FIELDS = [
 
 export function Inspector({ node, onClose, onDrill }: { node: FlowNode; onClose: () => void; onDrill: () => void }) {
   return (
-    <aside aria-label={`About ${node.label}`} className="flex h-full w-[340px] shrink-0 flex-col border-l border-slate-200 bg-white">
-      <div className="flex items-start gap-3 border-b border-slate-100 p-4">
-        <div className="mt-0.5 text-slate-600"><Icon name={node.icon} className="h-7 w-7" /></div>
+    <aside aria-label={`About ${node.label}`} className="glass flex h-full w-[340px] shrink-0 flex-col border-y-0 border-r-0">
+      <div className="flex items-start gap-3 border-b border-[var(--neon-faint)] p-4">
+        <div className="neon-text mt-0.5"><Icon name={node.icon} className="h-7 w-7" /></div>
         <div className="min-w-0 flex-1">
-          <h2 className="break-words text-base font-semibold">{node.label}</h2>
-          <div className="text-[11px] uppercase tracking-wide text-slate-400">{KIND_LABEL[node.kind]}</div>
+          <h2 className="break-words text-base font-semibold tracking-wide text-[var(--ink)]">{node.label}</h2>
+          <div className="label-caps">{KIND_LABEL[node.kind]}</div>
         </div>
-        <button onClick={onClose} aria-label="Close" className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">✕</button>
+        <button onClick={onClose} aria-label="Close" className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--neon-faint)] hover:text-[var(--neon)]">✕</button>
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {FIELDS.map(([key, title]) => (
           <section key={key}>
-            <h3 className={`mb-1 text-xs font-semibold uppercase tracking-wide ${key === "onFailure" ? "text-amber-700" : "text-slate-500"}`}>{title}</h3>
-            <p className="text-sm leading-relaxed text-slate-800">{node.inspector[key]}</p>
+            <h3 className="label-caps mb-1" style={{ color: key === "onFailure" ? "var(--danger)" : "var(--neon)" }}>{title}</h3>
+            <p className="text-sm leading-relaxed text-[var(--ink)]">{node.inspector[key]}</p>
           </section>
         ))}
         {node.kind === "module" && (
           <section>
-            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Where to find it</h3>
+            <h3 className="label-caps mb-1" style={{ color: "var(--neon)" }}>Where to find it</h3>
             <ul className="space-y-1">
-              {node.files.map((f) => <li key={f}><code className="break-all rounded bg-slate-100 px-1.5 py-0.5 text-xs">{f}</code></li>)}
+              {node.files.map((f) => <li key={f}><code className="break-all rounded border border-[var(--neon-faint)] bg-black/40 px-1.5 py-0.5 text-xs text-[var(--neon)]">{f}</code></li>)}
             </ul>
-            <p className="mt-2 text-xs text-slate-400">Open it in your editor to read the code.</p>
+            <p className="mt-2 text-xs text-[var(--ink-muted)]">Open it in your editor to read the code.</p>
           </section>
         )}
       </div>
 
       {canDrill(node) && (
-        <div className="border-t border-slate-100 p-4">
-          <button onClick={onDrill} className="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700">
+        <div className="border-t border-[var(--neon-faint)] p-4">
+          <button onClick={onDrill} className="btn-neon w-full rounded-lg px-3 py-2 text-sm font-medium uppercase tracking-widest">
             Zoom in to see inside
           </button>
         </div>

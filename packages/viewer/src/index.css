@@ -1,8 +1,50 @@
 @import "tailwindcss";
 @import "@xyflow/react/dist/style.css";
 
+/* Tron-style theme: black glass, neon cyan, orange for danger. All colours live here. */
+:root {
+  --neon: #2ee6ff;
+  --neon-dim: rgba(46, 230, 255, 0.35);
+  --neon-faint: rgba(46, 230, 255, 0.12);
+  --ink: #d9f8ff;
+  --ink-muted: #6fa9b8;
+  --danger: #ff7a1a;
+  --glass: rgba(7, 20, 28, 0.58);
+}
+
 html, body, #root { height: 100%; margin: 0; }
-body { font-family: ui-sans-serif, system-ui, sans-serif; background: #f8fafc; color: #0f172a; }
+body {
+  font-family: "Eurostile", "Bank Gothic", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse 80% 45% at 50% 108%, rgba(46, 230, 255, 0.22), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 15% -10%, rgba(46, 230, 255, 0.08), transparent 70%),
+    #02070a;
+}
+
+.glass {
+  background: var(--glass);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid var(--neon-dim);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 22px var(--neon-faint);
+}
+.glass-hover:hover { border-color: var(--neon); box-shadow: inset 0 0 0 1px rgba(255,255,255,.04), 0 0 26px rgba(46,230,255,.35); }
+.glass-selected { border-color: var(--neon); box-shadow: inset 0 0 0 1px rgba(255,255,255,.05), 0 0 0 1px var(--neon), 0 0 34px rgba(46,230,255,.55); }
+.neon-text { color: var(--neon); text-shadow: 0 0 10px rgba(46, 230, 255, 0.65); }
+.label-caps { font-family: ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.14em; text-transform: uppercase; font-size: 10px; color: var(--ink-muted); }
+.btn-neon { border: 1px solid var(--neon); color: var(--neon); background: rgba(46,230,255,.08); text-shadow: 0 0 8px rgba(46,230,255,.5); transition: all .15s; }
+.btn-neon:hover { background: rgba(46,230,255,.22); box-shadow: 0 0 22px rgba(46,230,255,.5); }
+
+/* React Flow overrides */
+.react-flow { background: transparent !important; }
+.react-flow__edge-path { filter: drop-shadow(0 0 4px rgba(46, 230, 255, 0.8)); }
+.react-flow__edge-textbg { fill: #02070a !important; fill-opacity: 0.85; }
+.react-flow__edge-text { fill: var(--ink) !important; font-family: ui-monospace, Menlo, monospace; }
+.react-flow__controls { box-shadow: none !important; border: 1px solid var(--neon-dim); border-radius: 8px; overflow: hidden; background: var(--glass); }
+.react-flow__controls-button { background: transparent !important; border-bottom: 1px solid var(--neon-faint) !important; fill: var(--neon) !important; }
+.react-flow__controls-button:hover { background: rgba(46,230,255,.18) !important; }
+.react-flow__handle { background: var(--neon) !important; border: none !important; box-shadow: 0 0 6px var(--neon); width: 6px !important; height: 6px !important; }
 
 @keyframes fl-zoom { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
 .fl-zoom { animation: fl-zoom 220ms ease-out; }
