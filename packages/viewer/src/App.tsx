@@ -26,11 +26,11 @@ export default function App() {
   if (errors.length)
     return (
       <div className="p-6">
-        <h1 className="mb-2 text-lg font-semibold">This flow.json is not valid</h1>
+        <h1 className="mb-2 text-lg font-semibold" style={{ color: "var(--danger)" }}>This flow.json is not valid</h1>
         <ul className="list-disc pl-5 text-sm">{errors.map((e, i) => <li key={i}><code>{e.path}</code> {e.message}</li>)}</ul>
       </div>
     );
-  if (!doc) return <div className="p-6 text-slate-500">Loading…</div>;
+  if (!doc) return <div className="label-caps p-6">Loading…</div>;
 
   const { view, trail } = resolveScope(doc, path);
   const key = path.join("/") || "root";
@@ -38,8 +38,8 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="border-b border-slate-200 bg-white px-5 py-3">
-        <div className="text-sm text-slate-500">{doc.project.name}</div>
+      <header className="glass border-x-0 border-t-0 px-5 py-3">
+        <div className="label-caps mb-1">{doc.project.name}</div>
         <Breadcrumbs trail={trail} onGo={go} />
       </header>
       <main className="flex min-h-0 flex-1">

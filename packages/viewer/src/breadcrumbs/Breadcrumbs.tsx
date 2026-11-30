@@ -5,10 +5,10 @@ export function Breadcrumbs({ trail, onGo }: { trail: { label: string; path: str
         const last = i === trail.length - 1;
         return (
           <span key={t.path.join("/") || "root"} className="flex items-center gap-1">
-            {i > 0 && <span className="text-slate-300">›</span>}
+            {i > 0 && <span style={{ color: "var(--neon-dim)" }}>›</span>}
             {last
-              ? <span aria-current="page" className="font-semibold">{t.label}</span>
-              : <button onClick={() => onGo(t.path)} className="rounded px-1.5 py-0.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900">{t.label}</button>}
+              ? <span aria-current="page" className="neon-text font-semibold tracking-wide">{t.label}</span>
+              : <button onClick={() => onGo(t.path)} className="rounded px-1.5 py-0.5 text-[var(--ink-muted)] hover:bg-[var(--neon-faint)] hover:text-[var(--neon)]">{t.label}</button>}
           </span>
         );
       })}
