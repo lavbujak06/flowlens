@@ -3,6 +3,7 @@ import { ReactFlow, Background, Controls, Handle, Position, MarkerType, type Nod
 import type { FlowNode, FlowEdge } from "@flowlens/schema";
 import { Icon } from "../icons";
 import { layoutScope, NODE_W, NODE_H } from "./layout";
+import { canDrill } from "../scope";
 
 const KIND_LABEL: Record<FlowNode["kind"], string> = {
   actor: "Outside", system: "System", feature: "Feature", step: "Step", module: "File",
@@ -14,7 +15,7 @@ function FlowNodeView({ data }: NodeProps<Node<NodeData>>) {
   const { node, drillable } = data;
   return (
     <div style={{ width: NODE_W, height: NODE_H }}
-      className={`flex items-center gap-3 rounded-xl border bg-white px-3 shadow-sm ${drillable ? "border-slate-400" : "border-slate-200"}`}>
+      className={`flex items-center gap-3 rounded-xl border bg-white px-3 shadow-sm ${drillable ? "cursor-pointer border-slate-400 hover:border-slate-700 hover:shadow" : "border-slate-200"}`}>
       <Handle type="target" position={Position.Left} className="!bg-slate-400" />
       <div className="text-slate-600"><Icon name={node.icon} /></div>
       <div className="min-w-0">
@@ -33,18 +34,19 @@ function FlowNodeView({ data }: NodeProps<Node<NodeData>>) {
 
 const nodeTypes = { flow: FlowNodeView };
 
-export function FlowCanvas({ children, edges }: { children: FlowNode[]; edges: FlowEdge[] }) {
+export function FlowCanvas({ children, edges, onDrill }: { children: FlowNode[]; edges: FlowEdge[]; onDrill: (id: string) => void }) {
   const { rfNodes, rfEdges } = useMemo(() => {
     const pos = layoutScope(children, edges);
     const rfNodes: Node<NodeData>[] = children.map((n) => ({
       id: n.id, type: "flow", position: pos.get(n.id)!,
-      data: { node: n, drillable: n.kind !== "module" && n.kind !== "actor" && !!n.children },
+      data: { node: n, drillable: canDrill(n) },
     }));
+    let backCount = 0;
     const rfEdges: Edge[] = edges.map((e) => {
       const back = pos.get(e.to)!.x <= pos.get(e.from)!.x;
       return {
       id: e.id, source: e.from, target: e.to,
-      ...(back ? { type: "smoothstep", sourceHandle: "back-out", targetHandle: "back-in", pathOptions: { offset: 36 } } : {}),
+      ...(back ? { type: "smoothstep", sourceHandle: "back-out", targetHandle: "back-in", pathOptions: { offset: 30 + 26 * backCount++ } } : {}),
       label: [e.order ? `${e.order}` : null, e.label, e.condition ? `(${e.condition})` : null].filter(Boolean).join(" · "),
       animated: true,
       style: { strokeWidth: 1.6, stroke: "#64748b", strokeDasharray: e.style === "async" ? "6 4" : undefined },
@@ -58,7 +60,7 @@ export function FlowCanvas({ children, edges }: { children: FlowNode[]; edges: F
 
   return (
     <ReactFlow nodes={rfNodes} edges={rfEdges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.2 }}
-      nodesDraggable={false} nodesConnectable={false} proOptions={{ hideAttribution: true }}>
+      nodesDraggable={false} onNodeClick={(_, n) => { if ((n.data as NodeData).drillable) onDrill(n.id); }} nodesConnectable={false} proOptions={{ hideAttribution: true }}>
       <Background color="#e2e8f0" gap={20} />
       <Controls showInteractive={false} />
     </ReactFlow>
