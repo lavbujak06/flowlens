@@ -16,7 +16,7 @@ function FlowNodeView({ data }: NodeProps<Node<NodeData>>) {
   return (
     <div
       className={`glass relative flex cursor-pointer items-center gap-3 rounded-xl px-3 ${selected ? "glass-selected" : highlight ? "fl-pulse" : "glass-hover"}`}
-      style={{ width: NODE_W, height: NODE_H, ...(highlight ? { borderColor: highlight === "right" ? "var(--neon)" : "var(--danger)", color: highlight === "right" ? "var(--neon)" : "var(--danger)" } : {}) }}>
+      style={{ width: NODE_W, height: NODE_H, ...(highlight ? { borderColor: highlight === "right" ? "var(--good)" : "var(--bad)", color: highlight === "right" ? "var(--good)" : "var(--bad)" } : {}) }}>
       <Handle type="target" position={Position.Left} />
       <div className="neon-text"><Icon name={node.icon} /></div>
       {flagged && <span title="Security finding here" aria-label="Security finding here" className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold text-black" style={{ background: "var(--danger)", boxShadow: "0 0 12px var(--danger)" }}>!</span>}

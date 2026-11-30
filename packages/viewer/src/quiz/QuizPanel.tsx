@@ -18,7 +18,7 @@ export function QuizPanel({ levelTitle, questions, index, onIndex, answers, onAn
         <div className="mt-3 flex items-center gap-2" role="group" aria-label="Questions">
           {questions.map((x, i) => {
             const a = answers[x.id];
-            const color = a === undefined ? "var(--neon-dim)" : a === x.answerId ? "var(--neon)" : "var(--danger)";
+            const color = a === undefined ? "var(--neon-dim)" : a === x.answerId ? "var(--good)" : "var(--bad)";
             return (
               <button key={x.id} onClick={() => onIndex(i)} aria-label={`Question ${i + 1}`} aria-current={i === index}
                 className="h-2.5 flex-1 rounded-full" style={{ background: color, opacity: i === index ? 1 : 0.5, boxShadow: i === index ? `0 0 10px ${color}` : "none" }} />
@@ -39,15 +39,15 @@ export function QuizPanel({ levelTitle, questions, index, onIndex, answers, onAn
               const answered = chosen !== undefined;
               const isRight = o.id === q.answerId;
               const isChosen = chosen === o.id;
-              const color = answered && isRight ? "var(--neon)" : answered && isChosen ? "var(--danger)" : "var(--neon-dim)";
+              const color = answered && isRight ? "var(--good)" : answered && isChosen ? "var(--bad)" : "var(--neon-dim)";
               return (
                 <button key={o.id} disabled={answered} onClick={() => onAnswer(q.id, o.id)}
                   className={`glass flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left text-sm ${answered ? "" : "glass-hover cursor-pointer"}`}
                   style={{ borderColor: color, opacity: answered && !isRight && !isChosen ? 0.5 : 1 }}>
                   <span className="label-caps mt-0.5" style={{ color }}>{String.fromCharCode(65 + i)}</span>
                   <span className="flex-1">{o.text}</span>
-                  {answered && isRight && <span style={{ color: "var(--neon)" }} aria-label="Correct">✓</span>}
-                  {answered && isChosen && !isRight && <span style={{ color: "var(--danger)" }} aria-label="Not quite">✕</span>}
+                  {answered && isRight && <span style={{ color: "var(--good)" }} aria-label="Correct">✓</span>}
+                  {answered && isChosen && !isRight && <span style={{ color: "var(--bad)" }} aria-label="Not quite">✕</span>}
                 </button>
               );
             })}
@@ -55,7 +55,7 @@ export function QuizPanel({ levelTitle, questions, index, onIndex, answers, onAn
 
           {answers[q.id] !== undefined && (
             <div className="rounded-lg border border-[var(--neon-faint)] bg-black/30 p-3" role="status">
-              <div className="label-caps mb-1" style={{ color: answers[q.id] === q.answerId ? "var(--neon)" : "var(--danger)" }}>
+              <div className="label-caps mb-1" style={{ color: answers[q.id] === q.answerId ? "var(--good)" : "var(--bad)" }}>
                 {answers[q.id] === q.answerId ? "Correct" : "Not quite"}
               </div>
               <p className="text-sm leading-relaxed">{q.explanation}</p>
