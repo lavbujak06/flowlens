@@ -27,9 +27,8 @@ describe("valid example", () => {
     expect(r.issues.filter((i) => i.level === "error")).toEqual([]);
     expect(r.ok).toBe(true);
   });
-  it("only warns about leaf steps", () => {
-    const warnings = validateFlow(load()).issues.filter((i) => i.level === "warning");
-    expect(warnings.every((w) => w.message.includes("nothing inside"))).toBe(true);
+  it("has no warnings: leaf nodes are normal", () => {
+    expect(validateFlow(load()).issues).toEqual([]);
   });
 });
 

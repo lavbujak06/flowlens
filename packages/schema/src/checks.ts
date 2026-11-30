@@ -97,8 +97,6 @@ export function crossCheck(doc: FlowDocument): Issue[] {
         if (!n.quiz || n.quiz.length < 2)
           issues.push({ level: "error", path: p, message: `"${n.id}" has children, so it needs at least 2 quiz questions for its level` });
         walkScope(n, p, depth + 1);
-      } else {
-        issues.push({ level: "warning", path: p, message: `"${n.id}" is a ${n.kind} with nothing inside; fine for a narrow map, otherwise drill into it` });
       }
     });
   };

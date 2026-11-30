@@ -15,14 +15,25 @@ export default function App() {
   const [errors, setErrors] = useState<Issue[]>([]);
 
   useEffect(() => {
-    fetch("/mock/voice-notes.flow.json")
-      .then((r) => r.json())
-      .then((json) => {
+    // The CLI serves the user's map at /flow.json. In plain `vite dev` there is none, so use the bundled example.
+    const load = async () => {
+      try {
+        let res = await fetch("/flow.json", { cache: "no-store" });
+        let json: unknown;
+        try { json = res.ok ? await res.json() : null; } catch { json = null; }
+        if (!json) json = await (await fetch("/mock/voice-notes.flow.json")).json();
         const r = validateFlow(json);
-        if (r.doc && r.ok) setDoc(r.doc);
+        if (r.doc && r.ok) { setDoc(r.doc); setErrors([]); }
         else setErrors(r.issues.filter((i) => i.level === "error"));
-      })
-      .catch((e) => setErrors([{ level: "error", path: "$", message: String(e) }]));
+      } catch (e) {
+        setErrors([{ level: "error", path: "$", message: String(e) }]);
+      }
+    };
+    load();
+    // The CLI tells the page when flow.json is rewritten.
+    const events = typeof EventSource === "undefined" ? null : new EventSource("/__events");
+    events?.addEventListener("message", () => { load(); });
+    return () => events?.close();
   }, []);
 
   if (errors.length)
