@@ -1,0 +1,53 @@
+import { resolve } from "node:path";
+import { runValidate } from "./validate.js";
+import { findViewerDir, openBrowser, startServer } from "./serve.js";
+
+const HELP = `flowlens: see how your code works
+
+Usage
+  flowlens validate <flow.json>             Check a map file and list any problems
+  flowlens open <flow.json> [options]       Show the map in your browser
+
+Options for open
+  --port <number>   Port to use (default 4173; a free one is chosen if it is busy)
+  --no-open         Print the address but do not launch a browser
+`;
+
+async function main(argv: string[]): Promise<number> {
+  const [cmd, ...rest] = argv;
+  if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") { console.log(HELP); return cmd ? 0 : 1; }
+
+  const flags = new Set(rest.filter((a) => a.startsWith("--")));
+  const portIdx = rest.indexOf("--port");
+  const portArg = portIdx >= 0 ? rest[portIdx + 1] : undefined;
+  const positional = rest.filter((a, i) => !a.startsWith("--") && !(portIdx >= 0 && i === portIdx + 1));
+  const file = positional[0];
+
+  if (cmd === "validate") {
+    if (!file) { console.error("Missing file. Usage: flowlens validate <flow.json>"); return 1; }
+    const r = runValidate(resolve(file));
+    (r.code ? console.error : console.log)(r.output);
+    return r.code;
+  }
+
+  if (cmd === "open") {
+    if (!file) { console.error("Missing file. Usage: flowlens open <flow.json>"); return 1; }
+    const path = resolve(file);
+    // Refuse to open a broken map: the viewer would only show an error page.
+    const check = runValidate(path);
+    if (check.code) { console.error(check.output); return 1; }
+    const port = portArg === undefined ? 4173 : Number(portArg);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) { console.error(`Invalid --port: ${portArg}`); return 1; }
+    const viewerDir = findViewerDir();
+    if (!viewerDir) { console.error("The viewer is not built. In the repo, run: npm run build -w flowlens"); return 1; }
+    const { url } = await startServer({ file: path, port, viewerDir });
+    console.log(`flowlens is running at ${url}\nPress Ctrl+C to stop. The page reloads when ${file} changes.`);
+    if (!flags.has("--no-open")) openBrowser(url);
+    return -1; // keep running
+  }
+
+  console.error(`Unknown command: ${cmd}\n\n${HELP}`);
+  return 1;
+}
+
+main(process.argv.slice(2)).then((code) => { if (code >= 0) process.exit(code); }, (e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });
