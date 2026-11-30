@@ -4,15 +4,15 @@ import { FlowCanvas } from "./canvas/FlowCanvas";
 import { Breadcrumbs } from "./breadcrumbs/Breadcrumbs";
 import { Inspector } from "./inspector/Inspector";
 import { VulnerabilitiesTab } from "./vulns/VulnerabilitiesTab";
-import { resolveScope, findNodePath } from "./scope";
+import { QuizPanel } from "./quiz/QuizPanel";
+import { useStoredAnswers } from "./quiz/storage";
+import { resolveScope, findNodePath, allQuestions } from "./scope";
+
+type Tab = "map" | "quiz" | "vulns";
 
 export default function App() {
   const [doc, setDoc] = useState<FlowDocument | null>(null);
   const [errors, setErrors] = useState<Issue[]>([]);
-  const [path, setPath] = useState<string[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [tab, setTab] = useState<"map" | "vulns">("map");
-  const go = (next: string[]) => { setPath(next); setSelectedId(null); };
 
   useEffect(() => {
     fetch("/mock/voice-notes.flow.json")
@@ -33,11 +33,34 @@ export default function App() {
       </div>
     );
   if (!doc) return <div className="label-caps p-6">Loading…</div>;
+  return <Viewer doc={doc} />;
+}
+
+function Viewer({ doc }: { doc: FlowDocument }) {
+  const [path, setPath] = useState<string[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("map");
+  const [qIndex, setQIndex] = useState(0);
+  // Answers live in this browser only; the key changes when a new map is generated.
+  const [answers, setAnswers] = useStoredAnswers(`flowlens:quiz:${doc.project.name}:${doc.generatedAt}`);
+
+  const go = (next: string[]) => { setPath(next); setSelectedId(null); setQIndex(0); };
 
   const { view, trail } = resolveScope(doc, path);
   const key = path.join("/") || "root";
-  const selected = view.children.find((c) => c.id === selectedId) ?? null;
+  const selected = tab === "map" ? view.children.find((c) => c.id === selectedId) ?? null : null;
   const flagged = new Set(doc.vulnerabilities.flatMap((v) => findNodePath(doc.children, v.nodeId) ?? []));
+
+  // In the quiz, an answered question lights up the parts of the diagram it was about.
+  const question = tab === "quiz" ? view.quiz[Math.min(qIndex, view.quiz.length - 1)] : undefined;
+  const highlight: Record<string, "right" | "wrong"> = {};
+  if (question && answers[question.id] !== undefined) {
+    const result = answers[question.id] === question.answerId ? "right" : "wrong";
+    question.focusNodeIds.forEach((id) => { highlight[id] = result; });
+  }
+  const everything = allQuestions(doc);
+  const totalRight = everything.filter((q) => answers[q.id] === q.answerId).length;
+
   const labelOf = (id: string) => {
     const find = (nodes: typeof doc.children): string | null => {
       for (const n of nodes) {
@@ -53,17 +76,26 @@ export default function App() {
     if (!full) return;
     setPath(full.slice(0, -1));
     setSelectedId(nodeId);
+    setQIndex(0);
     setTab("map");
   };
+  const retryLevel = () => {
+    const next = { ...answers };
+    view.quiz.forEach((q) => { delete next[q.id]; });
+    setAnswers(next);
+    setQIndex(0);
+  };
+
+  const tabs: [Tab, string][] = [["map", "Map"], ["quiz", "Quiz"], ["vulns", `Vulnerabilities (${doc.vulnerabilities.length})`]];
 
   return (
     <div className="flex h-full flex-col">
       <header className="glass border-x-0 border-t-0 px-5 py-3">
         <div className="label-caps mb-1">{doc.project.name}</div>
         <div className="flex items-end justify-between gap-4">
-          {tab === "map" ? <Breadcrumbs trail={trail} onGo={go} /> : <div className="neon-text font-semibold tracking-wide">Security findings</div>}
+          {tab !== "vulns" ? <Breadcrumbs trail={trail} onGo={go} /> : <div className="neon-text font-semibold tracking-wide">Security findings</div>}
           <div role="tablist" className="flex gap-1">
-            {([["map", "Map"], ["vulns", `Vulnerabilities (${doc.vulnerabilities.length})`]] as const).map(([id, label]) => (
+            {tabs.map(([id, label]) => (
               <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
                 className={`rounded-lg px-3 py-1.5 text-xs uppercase tracking-widest ${tab === id ? "btn-neon" : "text-[var(--ink-muted)] hover:text-[var(--neon)]"}`}>{label}</button>
             ))}
@@ -75,14 +107,19 @@ export default function App() {
           <VulnerabilitiesTab vulns={doc.vulnerabilities} nodeLabel={labelOf} onShow={(v) => showVuln(v.nodeId)} />
         </main>
       ) : (
-      <main className="flex min-h-0 flex-1">
-        {/* key remounts the canvas per level so it re-fits and replays the zoom-in animation */}
-        <div key={key} className="fl-zoom h-full min-w-0 flex-1">
-          <FlowCanvas children={view.children} edges={view.edges} selectedId={selectedId} flagged={flagged}
-            onSelect={setSelectedId} onDrill={(id) => go([...path, id])} />
-        </div>
-        {selected && <Inspector node={selected} onClose={() => setSelectedId(null)} onDrill={() => go([...path, selected.id])} />}
-      </main>
+        <main className="flex min-h-0 flex-1">
+          {/* key remounts the canvas per level so it re-fits and replays the zoom-in animation */}
+          <div key={`${key}:${tab}`} className="fl-zoom h-full min-w-0 flex-1">
+            <FlowCanvas children={view.children} edges={view.edges} selectedId={selectedId} flagged={flagged} highlight={highlight}
+              onSelect={setSelectedId} onDrill={(id) => go([...path, id])} />
+          </div>
+          {selected && <Inspector node={selected} onClose={() => setSelectedId(null)} onDrill={() => go([...path, selected.id])} />}
+          {tab === "quiz" && (
+            <QuizPanel levelTitle={view.title} questions={view.quiz} index={Math.min(qIndex, Math.max(view.quiz.length - 1, 0))}
+              onIndex={setQIndex} answers={answers} onAnswer={(qid, opt) => setAnswers({ ...answers, [qid]: opt })}
+              onRetry={retryLevel} total={everything.length} totalRight={totalRight} />
+          )}
+        </main>
       )}
     </div>
   );

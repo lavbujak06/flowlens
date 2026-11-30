@@ -9,13 +9,14 @@ const KIND_LABEL: Record<FlowNode["kind"], string> = {
   actor: "Outside", system: "System", feature: "Feature", step: "Step", module: "File",
 };
 
-type NodeData = { node: FlowNode; drillable: boolean; selected: boolean; flagged: boolean };
+type NodeData = { node: FlowNode; drillable: boolean; selected: boolean; flagged: boolean; highlight: "right" | "wrong" | null };
 
 function FlowNodeView({ data }: NodeProps<Node<NodeData>>) {
-  const { node, drillable, selected, flagged } = data;
+  const { node, drillable, selected, flagged, highlight } = data;
   return (
-    <div style={{ width: NODE_W, height: NODE_H }}
-      className={`glass relative flex cursor-pointer items-center gap-3 rounded-xl px-3 ${selected ? "glass-selected" : "glass-hover"}`}>
+    <div
+      className={`glass relative flex cursor-pointer items-center gap-3 rounded-xl px-3 ${selected ? "glass-selected" : highlight ? "fl-pulse" : "glass-hover"}`}
+      style={{ width: NODE_W, height: NODE_H, ...(highlight ? { borderColor: highlight === "right" ? "var(--neon)" : "var(--danger)", color: highlight === "right" ? "var(--neon)" : "var(--danger)" } : {}) }}>
       <Handle type="target" position={Position.Left} />
       <div className="neon-text"><Icon name={node.icon} /></div>
       {flagged && <span title="Security finding here" aria-label="Security finding here" className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold text-black" style={{ background: "var(--danger)", boxShadow: "0 0 12px var(--danger)" }}>!</span>}
@@ -45,15 +46,15 @@ function RefitOnPanelChange({ open }: { open: boolean }) {
   return null;
 }
 
-export function FlowCanvas({ children, edges, selectedId, flagged, onSelect, onDrill }: {
-  children: FlowNode[]; edges: FlowEdge[]; selectedId: string | null; flagged: Set<string>;
+export function FlowCanvas({ children, edges, selectedId, flagged, highlight, onSelect, onDrill }: {
+  children: FlowNode[]; edges: FlowEdge[]; selectedId: string | null; flagged: Set<string>; highlight: Record<string, "right" | "wrong">;
   onSelect: (id: string | null) => void; onDrill: (id: string) => void;
 }) {
   const { rfNodes, rfEdges } = useMemo(() => {
     const pos = layoutScope(children, edges);
     const rfNodes: Node<NodeData>[] = children.map((n) => ({
       id: n.id, type: "flow", position: pos.get(n.id)!,
-      data: { node: n, drillable: canDrill(n), selected: n.id === selectedId, flagged: flagged.has(n.id) },
+      data: { node: n, drillable: canDrill(n), selected: n.id === selectedId, flagged: flagged.has(n.id), highlight: highlight[n.id] ?? null },
     }));
     let backCount = 0;
     const rfEdges: Edge[] = edges.map((e) => {
@@ -71,7 +72,7 @@ export function FlowCanvas({ children, edges, selectedId, flagged, onSelect, onD
       };
     });
     return { rfNodes, rfEdges };
-  }, [children, edges, selectedId, flagged]);
+  }, [children, edges, selectedId, flagged, highlight]);
 
   return (
     <ReactFlow nodes={rfNodes} edges={rfEdges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: 0.2 }}

@@ -38,3 +38,17 @@ export function findNodePath(nodes: FlowNode[], id: string, trail: string[] = []
   }
   return null;
 }
+
+/** Every quiz question in the document, for the overall score. */
+export function allQuestions(doc: FlowDocument): QuizQuestion[] {
+  const out: QuizQuestion[] = [...doc.quiz];
+  const walk = (nodes: FlowNode[]) => {
+    for (const n of nodes) {
+      if (n.kind === "module" || n.kind === "actor") continue;
+      out.push(...(n.quiz ?? []));
+      if (n.children) walk(n.children);
+    }
+  };
+  walk(doc.children);
+  return out;
+}
