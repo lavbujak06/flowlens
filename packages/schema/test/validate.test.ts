@@ -126,3 +126,17 @@ describe("no raw code", () => {
     expect(looksLikeCode("audioRoute.ts hands the 'transcript' to dbClient.ts")).toBeNull();
   });
 });
+
+describe("notMapped", () => {
+  it("accepts a list of unmapped parts", () => {
+    const d = load();
+    d.notMapped = [{ name: "docs/", reason: "Written guides, no logic" }];
+    expect(validateFlow(d).ok).toBe(true);
+  });
+  it("rejects an entry with no reason", () => {
+    expect(errorsFor((d) => { d.notMapped = [{ name: "docs/" }]; }).length).toBeGreaterThan(0);
+  });
+  it("rejects code in a reason", () => {
+    expect(errorsFor((d) => { d.notMapped = [{ name: "tools", reason: "const x = 1;" }]; }).length).toBeGreaterThan(0);
+  });
+});

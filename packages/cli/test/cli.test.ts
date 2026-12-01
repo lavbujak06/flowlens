@@ -3,6 +3,8 @@ import { mkdtempSync, writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { request } from "node:http";
+import { renameSync } from "node:fs";
 import { runValidate } from "../src/validate.js";
 import { startServer } from "../src/serve.js";
 
@@ -37,6 +39,28 @@ describe("validate", () => {
     expect(r.code).toBe(1);
     expect(r.output).toContain("$.children[0].icon");
     expect(r.output).toMatch(/\d+ errors?/);
+  });
+});
+
+describe("file check", () => {
+  it("warns about files that are not on disk but still passes", () => {
+    const r = runValidate(example);
+    expect(r.code).toBe(0);
+    expect(r.output).toContain("not found");
+  });
+  it("is quiet when every named file exists", () => {
+    const dir = tmp();
+    const doc = JSON.parse(readFileSync(example, "utf8"));
+    const files: string[] = [];
+    const walk = (nodes: any[]) => nodes.forEach((n) => { if (n.files) files.push(...n.files); if (n.children) walk(n.children); });
+    walk(doc.children);
+    doc.vulnerabilities.forEach((v: any) => files.push(...v.files));
+    for (const f of new Set(files)) { mkdirSync(join(dir, f, ".."), { recursive: true }); writeFileSync(join(dir, f), "x"); }
+    const file = join(dir, "flow.json");
+    writeFileSync(file, JSON.stringify(doc));
+    const r = runValidate(file);
+    expect(r.code).toBe(0);
+    expect(r.output).not.toContain("not found");
   });
 });
 
@@ -98,6 +122,53 @@ describe("server", () => {
       new Promise<string>((ok) => setTimeout(() => ok("timeout"), 3000)),
     ]);
     expect(got).toContain("changed");
+    await reader.cancel();
+  });
+
+  const raw = (url: string, path: string, host?: string) => new Promise<{ status: number; body: string }>((ok, fail) => {
+    const u = new URL(url);
+    const req = request({ host: "127.0.0.1", port: Number(u.port), path, headers: host ? { host } : undefined }, (res) => {
+      let body = ""; res.on("data", (c) => (body += c)); res.on("end", () => ok({ status: res.statusCode ?? 0, body }));
+    });
+    req.on("error", fail); req.end();
+  });
+
+  it("rejects a request whose Host is not this machine (DNS rebinding)", async () => {
+    const { url } = await boot();
+    const r = await raw(url, "/flow.json", "evil.example:80");
+    expect(r.status).toBe(403);
+    expect(r.body).not.toContain("VoiceNotes");
+  });
+
+  it("survives malformed paths and keeps serving", async () => {
+    const { url } = await boot();
+    for (const p of ["/%", "/%E0%A4%A", "/a%00b", "/%00"]) {
+      const r = await raw(url, p);
+      expect([400, 403, 200]).toContain(r.status);
+    }
+    expect(await (await fetch(url + "/")).text()).toContain("viewer");
+  });
+
+  it("still reloads pages after the file is replaced", async () => {
+    const { url, file } = await boot();
+    const res = await fetch(url + "/__events");
+    const reader = res.body!.getReader();
+    await reader.read();
+    const tmpFile = file + ".new";
+    writeFileSync(tmpFile, readFileSync(example));
+    renameSync(tmpFile, file);
+    const got = await Promise.race([
+      reader.read().then((r) => new TextDecoder().decode(r.value)),
+      new Promise<string>((ok) => setTimeout(() => ok("timeout"), 3000)),
+    ]);
+    expect(got).toContain("changed");
+    writeFileSync(tmpFile, readFileSync(example));
+    renameSync(tmpFile, file);
+    const again = await Promise.race([
+      reader.read().then((r) => new TextDecoder().decode(r.value)),
+      new Promise<string>((ok) => setTimeout(() => ok("timeout"), 3000)),
+    ]);
+    expect(again).toContain("changed");
     await reader.cancel();
   });
 });

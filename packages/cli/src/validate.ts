@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs";
-import { validateFlow, type Issue } from "@flowlens/schema";
+import { readFileSync, existsSync } from "node:fs";
+import { dirname, resolve as resolvePath, isAbsolute } from "node:path";
+import { validateFlow, type FlowDocument, type FlowNode, type Issue } from "@flowlens/schema";
 
 const useColor = !process.env.NO_COLOR && process.stdout.isTTY;
 const paint = (code: number) => (s: string) => (useColor ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -13,8 +14,26 @@ export function formatIssues(issues: Issue[]): string {
     .join("\n");
 }
 
+/** Warn about files the map names that are not on disk, so invented paths do not slip through. */
+export function missingFileIssues(doc: FlowDocument, root: string): Issue[] {
+  const issues: Issue[] = [];
+  const check = (file: string, path: string) => {
+    const full = isAbsolute(file) ? file : resolvePath(root, file);
+    if (!existsSync(full)) issues.push({ level: "warning", path, message: `file "${file}" not found (looked in ${root}); check the path` });
+  };
+  const walk = (nodes: FlowNode[], path: string) =>
+    nodes.forEach((n, i) => {
+      const p = `${path}.children[${i}]`;
+      if (n.kind === "module") n.files.forEach((f, j) => check(f, `${p}.files[${j}]`));
+      else if (n.kind !== "actor" && n.children) walk(n.children, p);
+    });
+  walk(doc.children, "$");
+  doc.vulnerabilities.forEach((v, i) => v.files.forEach((f, j) => check(f, `$.vulnerabilities[${i}].files[${j}]`)));
+  return issues;
+}
+
 /** Reads and checks a flow.json. Never throws: problems come back as output with code 1. */
-export function runValidate(file: string): ValidateResult {
+export function runValidate(file: string, root = dirname(file)): ValidateResult {
   let raw: string;
   try { raw = readFileSync(file, "utf8"); }
   catch { return { code: 1, output: `${red("error")} cannot read ${file}` }; }
@@ -24,6 +43,7 @@ export function runValidate(file: string): ValidateResult {
   catch (e) { return { code: 1, output: `${red("error")} ${file} is not valid JSON: ${(e as Error).message}` }; }
 
   const result = validateFlow(json);
+  if (result.doc && result.ok) result.issues.push(...missingFileIssues(result.doc, root));
   const errors = result.issues.filter((i) => i.level === "error");
   const warnings = result.issues.filter((i) => i.level === "warning");
 
@@ -33,6 +53,6 @@ export function runValidate(file: string): ValidateResult {
       output: `${formatIssues(result.issues)}\n\n${red(`${errors.length} error${errors.length === 1 ? "" : "s"}`)}${warnings.length ? `, ${warnings.length} warning${warnings.length === 1 ? "" : "s"}` : ""}. Fix the errors and run validate again.`,
     };
   }
-  const tail = warnings.length ? `\n${formatIssues(warnings)}\n` : "";
+  const tail = warnings.length ? `\n${formatIssues(warnings)}\n\n${yellow(`${warnings.length} warning${warnings.length === 1 ? "" : "s"}`)}. The map is valid, but fix any "not found" paths so every file it names is real.\n` : "";
   return { code: 0, output: `${green("OK")} ${file} is valid.${tail}` };
 }

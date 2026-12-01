@@ -8,7 +8,7 @@ import { QuizPanel } from "./quiz/QuizPanel";
 import { useStoredAnswers } from "./quiz/storage";
 import { resolveScope, findNodePath, allQuestions } from "./scope";
 
-type Tab = "map" | "quiz" | "vulns";
+type Tab = "map" | "quiz" | "vulns" | "gaps";
 
 export default function App() {
   const [doc, setDoc] = useState<FlowDocument | null>(null);
@@ -97,14 +97,15 @@ function Viewer({ doc }: { doc: FlowDocument }) {
     setQIndex(0);
   };
 
-  const tabs: [Tab, string][] = [["map", "Map"], ["quiz", "Quiz"], ["vulns", `Vulnerabilities (${doc.vulnerabilities.length})`]];
+  const gaps = doc.notMapped ?? [];
+  const tabs: [Tab, string][] = [["map", "Map"], ["quiz", "Quiz"], ["vulns", `Vulnerabilities (${doc.vulnerabilities.length})`], ...(gaps.length ? [["gaps", `Not mapped (${gaps.length})`] as [Tab, string]] : [])];
 
   return (
     <div className="flex h-full flex-col">
       <header className="glass border-x-0 border-t-0 px-5 py-3">
         <div className="label-caps mb-1">{doc.project.name}</div>
         <div className="flex items-end justify-between gap-4">
-          {tab !== "vulns" ? <Breadcrumbs trail={trail} onGo={go} /> : <div className="neon-text font-semibold tracking-wide">Security findings</div>}
+          {tab !== "vulns" && tab !== "gaps" ? <Breadcrumbs trail={trail} onGo={go} /> : <div className="neon-text font-semibold tracking-wide">{tab === "gaps" ? "Not mapped" : "Security findings"}</div>}
           <div role="tablist" className="flex gap-1">
             {tabs.map(([id, label]) => (
               <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
@@ -113,7 +114,21 @@ function Viewer({ doc }: { doc: FlowDocument }) {
           </div>
         </div>
       </header>
-      {tab === "vulns" ? (
+      {tab === "gaps" ? (
+        <main className="min-h-0 flex-1 overflow-y-auto p-6">
+          <p className="mb-4 max-w-2xl text-sm" style={{ color: "var(--ink-muted)" }}>
+            These parts of the project are not on the map. Nothing here was checked, so do not read the map or the findings as covering them.
+          </p>
+          <ul className="max-w-2xl space-y-3">
+            {gaps.map((g, i) => (
+              <li key={i} className="glass rounded-xl p-4">
+                <div className="font-semibold text-[var(--ink)]">{g.name}</div>
+                <div className="mt-1 text-sm" style={{ color: "var(--ink-muted)" }}>{g.reason}</div>
+              </li>
+            ))}
+          </ul>
+        </main>
+      ) : tab === "vulns" ? (
         <main className="min-h-0 flex-1 overflow-y-auto">
           <VulnerabilitiesTab vulns={doc.vulnerabilities} nodeLabel={labelOf} onShow={(v) => showVuln(v.nodeId)} />
         </main>

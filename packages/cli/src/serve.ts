@@ -1,6 +1,6 @@
 import { createServer, type ServerResponse } from "node:http";
 import { existsSync, readFileSync, statSync, watch } from "node:fs";
-import { extname, join, normalize, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -38,12 +38,22 @@ export async function startServer({ file, port, viewerDir }: ServeOptions): Prom
   const clients = new Set<ServerResponse>();
   let timer: NodeJS.Timeout | undefined;
   // Tell open pages to reload when the agent rewrites flow.json.
-  const watcher = watch(file, () => {
+  // Watch the folder, not the file: editors and agents often replace a file, which would end a file-level watch.
+  const name = basename(file);
+  const watcher = watch(dirname(file), (_event, changed) => {
+    if (changed && changed !== name) return;
     clearTimeout(timer);
     timer = setTimeout(() => clients.forEach((c) => c.write("data: changed\n\n")), 150);
   });
 
-  const server = createServer((req, res) => {
+  let boundPort = 0;
+  const handle = (req: import("node:http").IncomingMessage, res: ServerResponse) => {
+    // The map describes the project's weak spots, so refuse requests whose Host is not this machine.
+    // This blocks DNS-rebinding, where a web page tricks the browser into reading a local server.
+    const host = (req.headers.host ?? "").toLowerCase();
+    if (host !== `localhost:${boundPort}` && host !== `127.0.0.1:${boundPort}`) { res.writeHead(403).end("forbidden host"); return; }
+    res.setHeader("x-content-type-options", "nosniff");
+    res.setHeader("referrer-policy", "no-referrer");
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.pathname === "/flow.json") {
       try {
@@ -60,18 +70,26 @@ export async function startServer({ file, port, viewerDir }: ServeOptions): Prom
       return;
     }
     // Static files from the viewer build only. Refuse anything that climbs out of it.
-    const rel = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, "");
+    let decoded: string;
+    try { decoded = decodeURIComponent(url.pathname); } catch { res.writeHead(400).end("bad request"); return; }
+    if (decoded.includes("\0")) { res.writeHead(400).end("bad request"); return; }
+    const rel = normalize(decoded).replace(/^([/\\])+/, "");
     let target = resolve(viewerDir, rel || "index.html");
     if (target !== viewerDir && !target.startsWith(viewerDir + sep)) { res.writeHead(403).end("forbidden"); return; }
     if (!existsSync(target) || statSync(target).isDirectory()) target = join(viewerDir, "index.html");
     res.writeHead(200, { "content-type": TYPES[extname(target)] ?? "application/octet-stream" });
     res.end(readFileSync(target));
+  };
+  // A bad request must never take the server down.
+  const server = createServer((req, res) => {
+    try { handle(req, res); }
+    catch { if (!res.headersSent) res.writeHead(500); res.end("error"); }
   });
 
   const listen = (p: number) => new Promise<number>((ok, fail) => {
     server.once("error", fail);
     // Bind to loopback only: this is a local tool and must not be reachable from the network.
-    server.listen(p, "127.0.0.1", () => ok((server.address() as { port: number }).port));
+    server.listen(p, "127.0.0.1", () => { boundPort = (server.address() as { port: number }).port; ok(boundPort); });
   });
   let actual: number;
   try { actual = await listen(port); }

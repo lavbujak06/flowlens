@@ -111,5 +111,10 @@ export function crossCheck(doc: FlowDocument): Issue[] {
     [v.title, v.whatIsWrong, v.whyDangerous, v.howToFix].forEach((t) => checkText(t, p, issues));
   });
 
+  (doc.notMapped ?? []).forEach((m, i) => {
+    checkText(m.name, `$.notMapped[${i}].name`, issues);
+    checkText(m.reason, `$.notMapped[${i}].reason`, issues);
+  });
+
   return issues;
 }
