@@ -80,6 +80,9 @@ export interface Vulnerability {
   files: string[];
 }
 
+/** A folder, app or package the agent did not map, and why. Shown to the reader so a gap is never silent. */
+export interface NotMapped { name: string; reason: string }
+
 export interface FlowDocument extends Scope {
   $schema?: string;
   schemaVersion: typeof SCHEMA_VERSION;
@@ -89,4 +92,5 @@ export interface FlowDocument extends Scope {
   generatedAt: string;
   project: { name: string; stack: string[] };
   vulnerabilities: Vulnerability[];
+  notMapped?: NotMapped[];
 }

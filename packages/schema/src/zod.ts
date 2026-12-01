@@ -74,4 +74,5 @@ export const FlowDocumentSchema: z.ZodType<FlowDocument> = z.object({
   edges: z.array(EdgeSchema),
   quiz: z.array(QuizQuestionSchema).min(2).max(5),
   vulnerabilities: z.array(VulnerabilitySchema),
+  notMapped: z.array(z.object({ name: text(120), reason: text(200) }).strict()).max(30).optional(),
 }).strict() as z.ZodType<FlowDocument>;

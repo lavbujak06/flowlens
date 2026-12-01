@@ -5,7 +5,8 @@ import { findViewerDir, openBrowser, startServer } from "./serve.js";
 const HELP = `flowlens: see how your code works
 
 Usage
-  flowlens validate <flow.json>             Check a map file and list any problems
+  flowlens validate <flow.json> [--root dir]  Check a map file and list any problems
+                                              (--root: where the project's files are; default is the map's folder)
   flowlens open <flow.json> [options]       Show the map in your browser
 
 Options for open
@@ -20,12 +21,14 @@ async function main(argv: string[]): Promise<number> {
   const flags = new Set(rest.filter((a) => a.startsWith("--")));
   const portIdx = rest.indexOf("--port");
   const portArg = portIdx >= 0 ? rest[portIdx + 1] : undefined;
-  const positional = rest.filter((a, i) => !a.startsWith("--") && !(portIdx >= 0 && i === portIdx + 1));
+  const rootIdx = rest.indexOf("--root");
+  const rootArg = rootIdx >= 0 ? rest[rootIdx + 1] : undefined;
+  const positional = rest.filter((a, i) => !a.startsWith("--") && !(portIdx >= 0 && i === portIdx + 1) && !(rootIdx >= 0 && i === rootIdx + 1));
   const file = positional[0];
 
   if (cmd === "validate") {
     if (!file) { console.error("Missing file. Usage: flowlens validate <flow.json>"); return 1; }
-    const r = runValidate(resolve(file));
+    const r = runValidate(resolve(file), rootArg ? resolve(rootArg) : undefined);
     (r.code ? console.error : console.log)(r.output);
     return r.code;
   }

@@ -16,6 +16,7 @@ All objects are strict: unknown keys are errors. Run `npx flowlens validate flow
 | `edges` | edges between the top-level nodes |
 | `quiz` | 2 to 5 questions about the top level |
 | `vulnerabilities` | array, may be empty |
+| `notMapped` | optional, up to 30 of `{ name, reason }` (name max 120, reason max 200): real folders, apps or packages you chose not to trace. Required in practice for any project where you left code out |
 
 ## Node
 
