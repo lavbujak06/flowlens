@@ -44,7 +44,7 @@ Each zoom level needs 2 to 5 multiple-choice questions (3 or 4 options) that tes
 
 ## 6. Validate, then open
 
-1. Write the file as `flow.json` in the project root (or the path the user gave).
+1. Write the file as `flow.json` in the project root (or the path the user gave). Write the JSON directly with your file-writing tool. Do not generate it with a helper script, which only adds a step that can fail.
 2. Run `npx flowlens validate flow.json`. It lists each problem with a JSON path. Fix every error and run it again until it says the file is valid. Do not tell the user it is done before this passes.
 3. Run `npx flowlens open flow.json`. Tell the user the address it prints, and that editing `flow.json` reloads the page.
 
