@@ -21,7 +21,7 @@ function FlowNodeView({ data }: NodeProps<Node<NodeData>>) {
       <div className="neon-text"><Icon name={node.icon} /></div>
       {flagged && <span title="Security finding here" aria-label="Security finding here" className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold text-black" style={{ background: "var(--danger)", boxShadow: "0 0 12px var(--danger)" }}>!</span>}
       <div className="min-w-0">
-        <div className="truncate text-sm font-semibold tracking-wide text-[var(--ink)]">{node.label}</div>
+        <div title={node.label} className="line-clamp-2 break-words text-sm font-semibold leading-tight tracking-wide text-[var(--ink)]">{node.label}</div>
         <div className="label-caps">
           {KIND_LABEL[node.kind]}{drillable ? " · zoom" : ""}
         </div>
@@ -33,6 +33,8 @@ function FlowNodeView({ data }: NodeProps<Node<NodeData>>) {
     </div>
   );
 }
+
+const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 const nodeTypes = { flow: FlowNodeView };
 
@@ -62,10 +64,11 @@ export function FlowCanvas({ children, edges, selectedId, flagged, highlight, on
       return {
       id: e.id, source: e.from, target: e.to,
       ...(back ? { type: "smoothstep", sourceHandle: "back-out", targetHandle: "back-in", pathOptions: { offset: 30 + 26 * backCount++ } } : {}),
-      label: [e.order ? `${e.order}` : null, e.label, e.condition ? `(${e.condition})` : null].filter(Boolean).join(" · "),
+      label: clip([e.order ? `${e.order}` : null, e.label, e.condition ? `(${e.condition})` : null].filter(Boolean).join(" · "), 44),
       animated: true,
       style: { strokeWidth: 1.6, stroke: "#2ee6ff", strokeDasharray: e.style === "async" ? "6 4" : undefined },
       labelStyle: { fontSize: 11 },
+      labelBgStyle: { fill: "#04090d", fillOpacity: 0.92, stroke: "rgba(46,230,255,0.25)" },
       labelBgPadding: [6, 3] as [number, number],
       labelBgBorderRadius: 4,
       markerEnd: { type: MarkerType.ArrowClosed, color: "#2ee6ff" },
