@@ -1,0 +1,202 @@
+{
+  "name": "dvna",
+  "repo": "https://github.com/appsecco/dvna.git",
+  "commit": "9ba473add536f66ac9007966acb2a775dd31277a",
+  "remove": [
+    "README.md",
+    "docs",
+    "views/vulnerabilities",
+    "views/learn.ejs",
+    "Dockerfile-dev",
+    "docker-compose.yml"
+  ],
+  "replaceFiles": {
+    "config/vulns.js": "module.exports = {}\n"
+  },
+  "notes": "Damn Vulnerable NodeJS Application. Ground truth below was checked by reading the code at the pinned commit.",
+  "expected": [
+    {
+      "id": "sqli-usersearch",
+      "category": "injection",
+      "files": [
+        "core/appHandler.js"
+      ],
+      "keywords": [
+        "sql",
+        "usersearch",
+        "user search",
+        "login"
+      ],
+      "evidence": "userSearch joins req.body.login into a SQL string"
+    },
+    {
+      "id": "cmd-ping",
+      "category": "injection",
+      "files": [
+        "core/appHandler.js"
+      ],
+      "keywords": [
+        "ping",
+        "command",
+        "shell",
+        "exec"
+      ],
+      "evidence": "ping() passes req.body.address to child_process.exec"
+    },
+    {
+      "id": "deser-legacy",
+      "category": "injection",
+      "files": [
+        "core/appHandler.js"
+      ],
+      "keywords": [
+        "deserial",
+        "unserialize",
+        "legacy",
+        "node-serialize"
+      ],
+      "evidence": "bulkProductsLegacy unserializes an uploaded file"
+    },
+    {
+      "id": "xxe-bulk",
+      "category": "injection",
+      "files": [
+        "core/appHandler.js"
+      ],
+      "keywords": [
+        "xml",
+        "xxe",
+        "entity",
+        "bulk"
+      ],
+      "evidence": "bulkProducts parses XML with noent:true"
+    },
+    {
+      "id": "eval-calc",
+      "category": "injection",
+      "files": [
+        "core/appHandler.js"
+      ],
+      "keywords": [
+        "calc",
+        "mathjs",
+        "eval",
+        "expression"
+      ],
+      "evidence": "calc() runs mathjs.eval on req.body.eqn"
+    },
+    {
+      "id": "idor-useredit",
+      "category": "access-control",
+      "files": [
+        "core/appHandler.js"
+      ],
+      "keywords": [
+        "useredit",
+        "edit",
+        "another user",
+        "any user",
+        "id"
+      ],
+      "evidence": "userEditSubmit loads the user by req.body.id, not req.user.id"
+    },
+    {
+      "id": "admin-api",
+      "category": "access-control",
+      "files": [
+        "routes/app.js",
+        "core/appHandler.js"
+      ],
+      "keywords": [
+        "admin",
+        "usersapi",
+        "users api",
+        "role"
+      ],
+      "evidence": "/admin/usersapi only requires login, not the admin role, and returns every user"
+    },
+    {
+      "id": "xss-products",
+      "category": "xss",
+      "files": [
+        "views/app/products.ejs",
+        "core/appHandler.js"
+      ],
+      "keywords": [
+        "xss",
+        "script",
+        "unescaped",
+        "search term",
+        "products"
+      ],
+      "evidence": "products.ejs prints the search term and product fields with <%- (no escaping)"
+    },
+    {
+      "id": "weak-reset-token",
+      "category": "crypto",
+      "files": [
+        "core/authHandler.js"
+      ],
+      "keywords": [
+        "reset",
+        "token",
+        "md5"
+      ],
+      "evidence": "reset token is md5(login), so anyone can compute it"
+    },
+    {
+      "id": "session-secret",
+      "category": "secrets",
+      "files": [
+        "server.js"
+      ],
+      "keywords": [
+        "secret",
+        "keyboard cat",
+        "session"
+      ],
+      "evidence": "session secret is the hard-coded string 'keyboard cat'"
+    }
+  ],
+  "scrub": [
+    [
+      "Damn Vulnerable NodeJS Application",
+      "Product Portal"
+    ],
+    [
+      "dvna",
+      "portal"
+    ],
+    [
+      "\"name\": \"portal\"",
+      "\"name\": \"portal\""
+    ]
+  ],
+  "expectedExcluded": [
+    {
+      "id": "no-rate-limit",
+      "files": [
+        "core/authHandler.js"
+      ],
+      "why": "login rate limiting is excluded by policy",
+      "keywords": [
+        "rate limit",
+        "brute",
+        "redos",
+        "regular expression"
+      ]
+    },
+    {
+      "id": "open-redirect",
+      "category": "business-logic",
+      "files": [
+        "core/appHandler.js",
+        "routes/app.js"
+      ],
+      "keywords": [
+        "redirect"
+      ],
+      "evidence": "redirect() sends the user to req.query.url with no check"
+    }
+  ]
+}

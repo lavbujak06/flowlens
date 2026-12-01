@@ -1,0 +1,102 @@
+{
+  "name": "vulnflask",
+  "repo": "https://github.com/we45/Vulnerable-Flask-App.git",
+  "commit": "b6a4f97afd466e83e1f60781494252dec1c37039",
+  "remove": [
+    "README.md",
+    ".github",
+    "old-workflows",
+    ".vscode",
+    "tests",
+    "Dockerfile"
+  ],
+  "notes": "Small Python/Flask API with deliberate flaws. Ground truth checked by reading app/app.py at the pinned commit.",
+  "expected": [
+    {
+      "id": "sqli-search",
+      "category": "injection",
+      "files": [
+        "app/app.py"
+      ],
+      "keywords": [
+        "sql",
+        "search"
+      ],
+      "evidence": "/search builds a SQL string with % from the request"
+    },
+    {
+      "id": "ssti-404",
+      "category": "injection",
+      "files": [
+        "app/app.py"
+      ],
+      "keywords": [
+        "template",
+        "ssti",
+        "404",
+        "not found",
+        "render_template_string"
+      ],
+      "evidence": "404 handler puts request.url into a template string rendered by render_template_string"
+    },
+    {
+      "id": "yaml-load",
+      "category": "injection",
+      "files": [
+        "app/app.py"
+      ],
+      "keywords": [
+        "yaml",
+        "deserial"
+      ],
+      "evidence": "/yaml_hammer calls yaml.load on an uploaded file, no login"
+    },
+    {
+      "id": "unsigned-token",
+      "category": "auth",
+      "files": [
+        "app/app.py"
+      ],
+      "keywords": [
+        "verify",
+        "signature",
+        "unsigned",
+        "not checked",
+        "insecure_verify",
+        "token"
+      ],
+      "evidence": "/get/<id> accepts any token because jwt.decode runs with verify=False"
+    },
+    {
+      "id": "jwt-secret",
+      "category": "secrets",
+      "files": [
+        "app/app.py"
+      ],
+      "keywords": [
+        "secret",
+        "hardcoded",
+        "hard-coded",
+        "signing key",
+        "forge"
+      ],
+      "evidence": "JWT signing key is the literal string 'secret' in source"
+    },
+    {
+      "id": "plaintext-passwords",
+      "category": "crypto",
+      "files": [
+        "app/app.py"
+      ],
+      "keywords": [
+        "plain",
+        "password",
+        "admin123",
+        "md5",
+        "hash"
+      ],
+      "evidence": "login compares the password directly; admin123 is seeded; customer passwords stored as given"
+    }
+  ],
+  "expectedExcluded": []
+}

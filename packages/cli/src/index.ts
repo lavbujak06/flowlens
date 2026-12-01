@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { runValidate } from "./validate.js";
+import { runAssemble } from "./assemble.js";
 import { findViewerDir, openBrowser, startServer } from "./serve.js";
 
 const HELP = `flowlens: see how your code works
@@ -7,6 +8,8 @@ const HELP = `flowlens: see how your code works
 Usage
   flowlens validate <flow.json> [--root dir]  Check a map file and list any problems
                                               (--root: where the project's files are; default is the map's folder)
+  flowlens assemble <skeleton.json> <partsDir> [-o flow.json]
+                                            Fill a skeleton's top-level nodes from <partsDir>/<id>.json
   flowlens open <flow.json> [options]       Show the map in your browser
 
 Options for open
@@ -29,6 +32,17 @@ async function main(argv: string[]): Promise<number> {
   if (cmd === "validate") {
     if (!file) { console.error("Missing file. Usage: flowlens validate <flow.json>"); return 1; }
     const r = runValidate(resolve(file), rootArg ? resolve(rootArg) : undefined);
+    (r.code ? console.error : console.log)(r.output);
+    return r.code;
+  }
+
+  if (cmd === "assemble") {
+    const outIdx = rest.indexOf("-o");
+    const outArg = outIdx >= 0 ? rest[outIdx + 1] : undefined;
+    const pos = rest.filter((a, i) => !(a === "-o" || (outIdx >= 0 && i === outIdx + 1)));
+    const [skeleton, partsDir] = pos;
+    if (!skeleton || !partsDir) { console.error("Usage: flowlens assemble <skeleton.json> <partsDir> [-o flow.json]"); return 1; }
+    const r = runAssemble(resolve(skeleton), resolve(partsDir), resolve(outArg ?? "flow.json"));
     (r.code ? console.error : console.log)(r.output);
     return r.code;
   }

@@ -111,6 +111,22 @@ export function crossCheck(doc: FlowDocument): Issue[] {
     [v.title, v.whatIsWrong, v.whyDangerous, v.howToFix].forEach((t) => checkText(t, p, issues));
   });
 
+  // A quiz where one option position holds most answers can be passed by always picking it.
+  const positions: number[] = [];
+  const collect = (scope: { children?: FlowNode[]; quiz?: QuizQuestion[] }) => {
+    (scope.quiz ?? []).forEach((q) => positions.push(q.options.findIndex((o) => o.id === q.answerId)));
+    (scope.children ?? []).forEach((c) => { if (c.kind !== "module" && c.kind !== "actor") collect(c); });
+  };
+  collect(doc);
+  if (positions.length >= 6) {
+    const counts = new Map<number, number>();
+    positions.forEach((p) => counts.set(p, (counts.get(p) ?? 0) + 1));
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] ?? [0, 0];
+    const [pos, n] = top;
+    if (n / positions.length > 0.5)
+      issues.push({ level: "warning", path: "$.quiz", message: `${n} of ${positions.length} quiz answers are option ${pos + 1}; shuffle which option is correct so the quiz cannot be passed by always picking the same one` });
+  }
+
   (doc.notMapped ?? []).forEach((m, i) => {
     checkText(m.name, `$.notMapped[${i}].name`, issues);
     checkText(m.reason, `$.notMapped[${i}].reason`, issues);
