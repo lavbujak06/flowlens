@@ -5,10 +5,21 @@
   "question": "Show me how the whole project works",
   "scope": "project",
   "generatedAt": "2026-11-30",
-  "project": { "name": "VoiceNotes", "stack": ["Next.js", "TypeScript", "Postgres", "OpenAI Whisper"] },
+  "project": {
+    "name": "VoiceNotes",
+    "stack": [
+      "Next.js",
+      "TypeScript",
+      "Postgres",
+      "OpenAI Whisper"
+    ]
+  },
   "children": [
     {
-      "id": "user", "label": "User", "icon": "user", "kind": "actor",
+      "id": "user",
+      "label": "User",
+      "icon": "user",
+      "kind": "actor",
       "inspector": {
         "summary": "A signed-in person who records voice notes.",
         "dataIn": "Their saved notes, shown on screen.",
@@ -18,7 +29,10 @@
       }
     },
     {
-      "id": "web-app", "label": "Web app", "icon": "screen", "kind": "system",
+      "id": "web-app",
+      "label": "Web app",
+      "icon": "screen",
+      "kind": "system",
       "inspector": {
         "summary": "The pages the user sees: sign-in, the recorder and the notes list.",
         "dataIn": "Taps, microphone audio and saved notes from the server.",
@@ -28,7 +42,10 @@
       }
     },
     {
-      "id": "auth", "label": "Sign-in", "icon": "auth", "kind": "system",
+      "id": "auth",
+      "label": "Sign-in",
+      "icon": "auth",
+      "kind": "system",
       "inspector": {
         "summary": "Checks who the user is and gives the browser a session cookie.",
         "dataIn": "Email and password, or the session cookie on later visits.",
@@ -38,7 +55,10 @@
       }
     },
     {
-      "id": "voice-pipeline", "label": "Voice pipeline", "icon": "service", "kind": "system",
+      "id": "voice-pipeline",
+      "label": "Voice pipeline",
+      "icon": "service",
+      "kind": "system",
       "inspector": {
         "summary": "Turns a recording into a saved text note.",
         "dataIn": "An audio recording from the web app.",
@@ -48,7 +68,10 @@
       },
       "children": [
         {
-          "id": "record-screen", "label": "Record screen", "icon": "screen", "kind": "step",
+          "id": "record-screen",
+          "label": "Record screen",
+          "icon": "screen",
+          "kind": "step",
           "inspector": {
             "summary": "Records the user's voice in the browser.",
             "dataIn": "Microphone audio.",
@@ -58,7 +81,10 @@
           }
         },
         {
-          "id": "size-check", "label": "Size check", "icon": "decision", "kind": "step",
+          "id": "size-check",
+          "label": "Size check",
+          "icon": "decision",
+          "kind": "step",
           "inspector": {
             "summary": "Decides whether the recording is small enough to transcribe.",
             "dataIn": "The uploaded audio file.",
@@ -68,7 +94,10 @@
           }
         },
         {
-          "id": "transcribe-save", "label": "Transcribe & save", "icon": "ai-model", "kind": "step",
+          "id": "transcribe-save",
+          "label": "Transcribe & save",
+          "icon": "ai-model",
+          "kind": "step",
           "inspector": {
             "summary": "Sends the audio to OpenAI Whisper and stores the text it returns.",
             "dataIn": "An audio file that passed the size check.",
@@ -78,8 +107,13 @@
           },
           "children": [
             {
-              "id": "audio-route", "label": "audioRoute.ts", "icon": "api", "kind": "module",
-              "files": ["src/app/api/audio/route.ts"],
+              "id": "audio-route",
+              "label": "audioRoute.ts",
+              "icon": "api",
+              "kind": "module",
+              "files": [
+                "src/app/api/audio/route.ts"
+              ],
               "inspector": {
                 "summary": "The server endpoint the browser uploads to. It runs the whole step in order.",
                 "dataIn": "The audio file and a userId sent by the browser.",
@@ -89,8 +123,13 @@
               }
             },
             {
-              "id": "whisper-service", "label": "whisperService.ts", "icon": "file-module", "kind": "module",
-              "files": ["src/services/whisperService.ts"],
+              "id": "whisper-service",
+              "label": "whisperService.ts",
+              "icon": "file-module",
+              "kind": "module",
+              "files": [
+                "src/services/whisperService.ts"
+              ],
               "inspector": {
                 "summary": "The only file that talks to OpenAI.",
                 "dataIn": "An audio buffer from audioRoute.",
@@ -100,7 +139,10 @@
               }
             },
             {
-              "id": "openai", "label": "OpenAI Whisper", "icon": "external-api", "kind": "actor",
+              "id": "openai",
+              "label": "OpenAI Whisper",
+              "icon": "external-api",
+              "kind": "actor",
               "inspector": {
                 "summary": "An outside AI service that turns speech into text.",
                 "dataIn": "An audio file and the API key.",
@@ -110,8 +152,13 @@
               }
             },
             {
-              "id": "db-client", "label": "dbClient.ts", "icon": "database", "kind": "module",
-              "files": ["src/lib/dbClient.ts"],
+              "id": "db-client",
+              "label": "dbClient.ts",
+              "icon": "database",
+              "kind": "module",
+              "files": [
+                "src/lib/dbClient.ts"
+              ],
               "inspector": {
                 "summary": "Saves and reads notes in Postgres.",
                 "dataIn": "A userId and the transcript text.",
@@ -122,54 +169,128 @@
             }
           ],
           "edges": [
-            { "id": "e-route-whisper", "from": "audio-route", "to": "whisper-service", "label": "audio buffer", "order": 1 },
-            { "id": "e-whisper-openai", "from": "whisper-service", "to": "openai", "label": "audio + API key", "order": 2 },
-            { "id": "e-openai-whisper", "from": "openai", "to": "whisper-service", "label": "transcript text", "order": 3 },
-            { "id": "e-whisper-route", "from": "whisper-service", "to": "audio-route", "label": "transcript string", "order": 4 },
-            { "id": "e-route-db", "from": "audio-route", "to": "db-client", "label": "userId + transcript", "order": 5 },
-            { "id": "e-db-route", "from": "db-client", "to": "audio-route", "label": "new note id", "order": 6 }
+            {
+              "id": "e-route-whisper",
+              "from": "audio-route",
+              "to": "whisper-service",
+              "label": "audio buffer",
+              "order": 1
+            },
+            {
+              "id": "e-whisper-openai",
+              "from": "whisper-service",
+              "to": "openai",
+              "label": "audio + API key",
+              "order": 2
+            },
+            {
+              "id": "e-openai-whisper",
+              "from": "openai",
+              "to": "whisper-service",
+              "label": "transcript text",
+              "order": 3
+            },
+            {
+              "id": "e-whisper-route",
+              "from": "whisper-service",
+              "to": "audio-route",
+              "label": "transcript string",
+              "order": 4
+            },
+            {
+              "id": "e-route-db",
+              "from": "audio-route",
+              "to": "db-client",
+              "label": "userId + transcript",
+              "order": 5
+            },
+            {
+              "id": "e-db-route",
+              "from": "db-client",
+              "to": "audio-route",
+              "label": "new note id",
+              "order": 6
+            }
           ],
           "quiz": [
             {
               "id": "q-floor-error",
               "prompt": "OpenAI returns an error. Which file decides what the user sees?",
               "options": [
-                { "id": "a", "text": "whisperService.ts, because it called OpenAI" },
-                { "id": "b", "text": "audioRoute.ts, because it catches the error and answers the browser" },
-                { "id": "c", "text": "dbClient.ts, because it saves the error" }
+                {
+                  "id": "a",
+                  "text": "audioRoute.ts, because it catches the error and answers the browser"
+                },
+                {
+                  "id": "b",
+                  "text": "whisperService.ts, because it called OpenAI"
+                },
+                {
+                  "id": "c",
+                  "text": "dbClient.ts, because it saves the error"
+                }
               ],
-              "answerId": "b",
+              "answerId": "a",
               "explanation": "whisperService only throws. audioRoute catches it and chooses the error status the page shows.",
-              "focusNodeIds": ["whisper-service", "audio-route"]
+              "focusNodeIds": [
+                "whisper-service",
+                "audio-route"
+              ]
             },
             {
               "id": "q-floor-handoff",
               "prompt": "What does audioRoute.ts hand to dbClient.ts?",
               "options": [
-                { "id": "a", "text": "The raw audio file" },
-                { "id": "b", "text": "The userId and the transcript text" },
-                { "id": "c", "text": "The OpenAI API key" }
+                {
+                  "id": "a",
+                  "text": "The raw audio file"
+                },
+                {
+                  "id": "b",
+                  "text": "The OpenAI API key"
+                },
+                {
+                  "id": "c",
+                  "text": "The userId and the transcript text"
+                }
               ],
-              "answerId": "b",
+              "answerId": "c",
               "explanation": "Only text is stored. The audio is thrown away after transcription.",
-              "focusNodeIds": ["audio-route", "db-client"]
+              "focusNodeIds": [
+                "audio-route",
+                "db-client"
+              ]
             },
             {
               "id": "q-floor-db-fail",
               "prompt": "Transcription works but the database save fails. What happens to the transcript?",
               "options": [
-                { "id": "a", "text": "It is retried later from a queue" },
-                { "id": "b", "text": "It is lost, and the user has to record again" },
-                { "id": "c", "text": "It is kept in OpenAI and fetched again" }
+                {
+                  "id": "a",
+                  "text": "It is retried later from a queue"
+                },
+                {
+                  "id": "b",
+                  "text": "It is lost, and the user has to record again"
+                },
+                {
+                  "id": "c",
+                  "text": "It is kept in OpenAI and fetched again"
+                }
               ],
               "answerId": "b",
               "explanation": "There is no queue or retry, so a failed save throws the text away.",
-              "focusNodeIds": ["db-client"]
+              "focusNodeIds": [
+                "db-client"
+              ]
             }
           ]
         },
         {
-          "id": "show-note", "label": "Show note", "icon": "screen", "kind": "step",
+          "id": "show-note",
+          "label": "Show note",
+          "icon": "screen",
+          "kind": "step",
           "inspector": {
             "summary": "Adds the new note to the user's list.",
             "dataIn": "The new note id.",
@@ -180,40 +301,92 @@
         }
       ],
       "edges": [
-        { "id": "e-record-check", "from": "record-screen", "to": "size-check", "label": "audio file (webm)", "order": 1 },
-        { "id": "e-check-transcribe", "from": "size-check", "to": "transcribe-save", "label": "audio file", "condition": "if 25 MB or less", "order": 2 },
-        { "id": "e-check-record", "from": "size-check", "to": "record-screen", "label": "error message", "condition": "if over 25 MB" },
-        { "id": "e-transcribe-show", "from": "transcribe-save", "to": "show-note", "label": "new note id", "order": 3 }
+        {
+          "id": "e-record-check",
+          "from": "record-screen",
+          "to": "size-check",
+          "label": "audio file (webm)",
+          "order": 1
+        },
+        {
+          "id": "e-check-transcribe",
+          "from": "size-check",
+          "to": "transcribe-save",
+          "label": "audio file",
+          "condition": "if 25 MB or less",
+          "order": 2
+        },
+        {
+          "id": "e-check-record",
+          "from": "size-check",
+          "to": "record-screen",
+          "label": "error message",
+          "condition": "if over 25 MB"
+        },
+        {
+          "id": "e-transcribe-show",
+          "from": "transcribe-save",
+          "to": "show-note",
+          "label": "new note id",
+          "order": 3
+        }
       ],
       "quiz": [
         {
           "id": "q-mid-big-file",
           "prompt": "A user uploads a 40 MB recording. What happens?",
           "options": [
-            { "id": "a", "text": "OpenAI transcribes the first 25 MB" },
-            { "id": "b", "text": "The size check refuses it and the record screen shows an error" },
-            { "id": "c", "text": "It is saved as audio without a transcript" }
+            {
+              "id": "a",
+              "text": "OpenAI transcribes the first 25 MB"
+            },
+            {
+              "id": "b",
+              "text": "It is saved as audio without a transcript"
+            },
+            {
+              "id": "c",
+              "text": "The size check refuses it and the record screen shows an error"
+            }
           ],
-          "answerId": "b",
+          "answerId": "c",
           "explanation": "The size check stops it before any OpenAI call, so no money is spent.",
-          "focusNodeIds": ["size-check", "record-screen"]
+          "focusNodeIds": [
+            "size-check",
+            "record-screen"
+          ]
         },
         {
           "id": "q-mid-order",
           "prompt": "Which step must finish before the note appears on screen?",
           "options": [
-            { "id": "a", "text": "Transcribe & save" },
-            { "id": "b", "text": "Only the size check" },
-            { "id": "c", "text": "None; the note appears while it is still recording" }
+            {
+              "id": "a",
+              "text": "Only the size check"
+            },
+            {
+              "id": "b",
+              "text": "Transcribe & save"
+            },
+            {
+              "id": "c",
+              "text": "None; the note appears while it is still recording"
+            }
           ],
-          "answerId": "a",
+          "answerId": "b",
           "explanation": "Show note needs the new note id, which only exists after the save.",
-          "focusNodeIds": ["transcribe-save", "show-note"]
+          "focusNodeIds": [
+            "transcribe-save",
+            "show-note"
+          ]
         }
       ]
     },
     {
-      "id": "notes-db", "label": "Notes database", "icon": "database", "kind": "system",
+      "id": "notes-db",
+      "label": "Notes database",
+      "icon": "database",
+      "kind": "system",
       "inspector": {
         "summary": "Postgres table that keeps every note and who owns it.",
         "dataIn": "New notes from the voice pipeline.",
@@ -224,37 +397,93 @@
     }
   ],
   "edges": [
-    { "id": "e-user-web", "from": "user", "to": "web-app", "label": "taps and voice", "order": 1 },
-    { "id": "e-web-auth", "from": "web-app", "to": "auth", "label": "session cookie", "order": 2 },
-    { "id": "e-web-voice", "from": "web-app", "to": "voice-pipeline", "label": "audio recording", "order": 3 },
-    { "id": "e-voice-db", "from": "voice-pipeline", "to": "notes-db", "label": "transcript + owner", "order": 4 },
-    { "id": "e-db-web", "from": "notes-db", "to": "web-app", "label": "saved notes", "order": 5 }
+    {
+      "id": "e-user-web",
+      "from": "user",
+      "to": "web-app",
+      "label": "taps and voice",
+      "order": 1
+    },
+    {
+      "id": "e-web-auth",
+      "from": "web-app",
+      "to": "auth",
+      "label": "session cookie",
+      "order": 2
+    },
+    {
+      "id": "e-web-voice",
+      "from": "web-app",
+      "to": "voice-pipeline",
+      "label": "audio recording",
+      "order": 3
+    },
+    {
+      "id": "e-voice-db",
+      "from": "voice-pipeline",
+      "to": "notes-db",
+      "label": "transcript + owner",
+      "order": 4
+    },
+    {
+      "id": "e-db-web",
+      "from": "notes-db",
+      "to": "web-app",
+      "label": "saved notes",
+      "order": 5
+    }
   ],
   "quiz": [
     {
       "id": "q-top-first-stop",
       "prompt": "After the user stops recording, where does the audio go first?",
       "options": [
-        { "id": "a", "text": "Straight into the notes database" },
-        { "id": "b", "text": "To the voice pipeline" },
-        { "id": "c", "text": "To the sign-in system" },
-        { "id": "d", "text": "From the browser directly to OpenAI" }
+        {
+          "id": "a",
+          "text": "Straight into the notes database"
+        },
+        {
+          "id": "b",
+          "text": "To the voice pipeline"
+        },
+        {
+          "id": "c",
+          "text": "To the sign-in system"
+        },
+        {
+          "id": "d",
+          "text": "From the browser directly to OpenAI"
+        }
       ],
       "answerId": "b",
       "explanation": "The web app uploads it to the voice pipeline, which turns it into text before anything is saved.",
-      "focusNodeIds": ["web-app", "voice-pipeline"]
+      "focusNodeIds": [
+        "web-app",
+        "voice-pipeline"
+      ]
     },
     {
       "id": "q-top-why-server",
       "prompt": "Why doesn't the browser call OpenAI directly?",
       "options": [
-        { "id": "a", "text": "Browsers cannot send audio files" },
-        { "id": "b", "text": "The secret API key would be visible to anyone who opens the page" },
-        { "id": "c", "text": "OpenAI only accepts requests from databases" }
+        {
+          "id": "a",
+          "text": "The secret API key would be visible to anyone who opens the page"
+        },
+        {
+          "id": "b",
+          "text": "Browsers cannot send audio files"
+        },
+        {
+          "id": "c",
+          "text": "OpenAI only accepts requests from databases"
+        }
       ],
-      "answerId": "b",
+      "answerId": "a",
       "explanation": "Anything sent to the browser can be read. Keeping the OpenAI call on the server keeps the key secret.",
-      "focusNodeIds": ["voice-pipeline"]
+      "focusNodeIds": [
+        "voice-pipeline"
+      ]
     }
   ],
   "vulnerabilities": [
@@ -268,7 +497,9 @@
       "whatIsWrong": "audioRoute.ts reads userId from the request body instead of from the session cookie, and never checks that the caller is signed in.",
       "whyDangerous": "Anyone can call this URL, put someone else's userId in the request, and add notes to their account. Each call also spends your OpenAI credits.",
       "howToFix": "Read the user from the session on the server, refuse the request with 401 if there is none, and ignore any userId the browser sends.",
-      "files": ["src/app/api/audio/route.ts"]
+      "files": [
+        "src/app/api/audio/route.ts"
+      ]
     }
   ]
 }

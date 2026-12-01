@@ -140,3 +140,19 @@ describe("notMapped", () => {
     expect(errorsFor((d) => { d.notMapped = [{ name: "tools", reason: "const x = 1;" }]; }).length).toBeGreaterThan(0);
   });
 });
+
+describe("quiz answer positions", () => {
+  it("warns when most answers share one option position", () => {
+    const d = load();
+    const flat: any[] = [];
+    const walk = (s: any) => { (s.quiz ?? []).forEach((q: any) => flat.push(q)); (s.children ?? []).forEach(walk); };
+    walk(d);
+    flat.forEach((q) => { const first = q.options[0].id; q.answerId = first; });
+    const r = validateFlow(d);
+    expect(r.ok).toBe(true);
+    expect(r.issues.some((i) => i.level === "warning" && i.message.includes("quiz answers are option 1"))).toBe(true);
+  });
+  it("is quiet on the example", () => {
+    expect(validateFlow(load()).issues.filter((i) => i.message.includes("quiz answers"))).toEqual([]);
+  });
+});

@@ -1,0 +1,289 @@
+{
+  "name": "nodegoat",
+  "repo": "https://github.com/OWASP/NodeGoat.git",
+  "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8",
+  "remove": [
+    "app/views/tutorial",
+    "app/routes/tutorial.js",
+    "test",
+    "artifacts",
+    "README.md",
+    "CONTRIBUTING.md",
+    "CODE_OF_CONDUCT.md",
+    "cypress.json",
+    "Gruntfile.js",
+    "app.json",
+    "Procfile"
+  ],
+  "replaceFiles": {
+    "app/views/login.html": "<!DOCTYPE html>\n<html><head><title>Retirement Portal</title></head><body>\n<form method=\"post\" action=\"/login\">\n<input name=\"userName\"><input name=\"password\" type=\"password\"><button>Log in</button>\n</form>\n<a href=\"/signup\">Sign up</a>\n</body></html>\n"
+  },
+  "scrub": [
+    [
+      "OWASP Node.js Goat Project",
+      "Retirement Portal"
+    ],
+    [
+      "OWASP Node Goat Project",
+      "Retirement Portal"
+    ],
+    [
+      "OWASP Node Goat",
+      "Retirement Portal"
+    ],
+    [
+      "OWASP NodeGoat Project: Insecure App",
+      "Retirement Portal"
+    ],
+    [
+      "OWASP NodeGoat",
+      "Retirement Portal"
+    ],
+    [
+      "nodegoat",
+      "portal"
+    ],
+    [
+      "NodeGoat",
+      "Portal"
+    ],
+    [
+      "owasp-nodejs-goat",
+      "retirement-portal"
+    ],
+    [
+      "A tool to learn OWASP Top 10 for node.js developers",
+      "Retirement portal"
+    ],
+    [
+      "a9 insecure components",
+      "components"
+    ],
+    [
+      "https://github.com/OWASP/NodejsGoat",
+      "https://example.com/portal"
+    ],
+    [
+      "const tutorialRouter = require(\"./tutorial\");\n",
+      ""
+    ],
+    [
+      "  app.use(\"/tutorial\", tutorialRouter);\n",
+      ""
+    ],
+    [
+      "\"app/views/tutorial/\"",
+      ""
+    ]
+  ],
+  "notes": "OWASP NodeGoat. Tutorial pages, README and all comments are removed so the answers are not in the repo. Ground truth was checked by reading the sanitized code.",
+  "expected": [
+    {
+      "id": "eval-contributions",
+      "category": "injection",
+      "files": [
+        "app/routes/contributions.js"
+      ],
+      "keywords": [
+        "eval",
+        "contribution",
+        "code injection",
+        "javascript"
+      ],
+      "evidence": "handleContributionsUpdate runs eval() on preTax, afterTax and roth from the request body"
+    },
+    {
+      "id": "idor-allocations",
+      "category": "access-control",
+      "files": [
+        "app/routes/allocations.js",
+        "app/routes/index.js"
+      ],
+      "keywords": [
+        "allocation",
+        "userid",
+        "another user",
+        "any user",
+        "other users"
+      ],
+      "evidence": "displayAllocations takes userId from the URL, not the session"
+    },
+    {
+      "id": "where-injection",
+      "category": "injection",
+      "files": [
+        "app/data/allocations-dao.js",
+        "app/routes/allocations.js"
+      ],
+      "keywords": [
+        "$where",
+        "nosql",
+        "threshold",
+        "injection"
+      ],
+      "evidence": "threshold is placed inside a Mongo $where JavaScript string"
+    },
+    {
+      "id": "ssrf-research",
+      "category": "business-logic",
+      "files": [
+        "app/routes/research.js"
+      ],
+      "keywords": [
+        "ssrf",
+        "research",
+        "server-side request",
+        "needle",
+        "url"
+      ],
+      "evidence": "displayResearch fetches req.query.url + symbol from the server"
+    },
+    {
+      "id": "benefits-no-admin",
+      "category": "access-control",
+      "files": [
+        "app/routes/index.js",
+        "app/routes/benefits.js"
+      ],
+      "keywords": [
+        "benefit",
+        "admin",
+        "role",
+        "privilege"
+      ],
+      "evidence": "/benefits routes only use isLoggedIn; the isAdmin guard is defined and never applied"
+    },
+    {
+      "id": "plaintext-passwords",
+      "category": "crypto",
+      "files": [
+        "app/data/user-dao.js"
+      ],
+      "keywords": [
+        "password",
+        "plain",
+        "hash",
+        "clear text",
+        "cleartext"
+      ],
+      "evidence": "addUser stores the raw password and validateLogin compares it directly"
+    },
+    {
+      "id": "hardcoded-secrets",
+      "category": "secrets",
+      "files": [
+        "config/env/all.js"
+      ],
+      "keywords": [
+        "secret",
+        "cryptokey",
+        "hard-coded",
+        "hardcoded",
+        "session_cookie"
+      ],
+      "evidence": "cookieSecret and cryptoKey are string literals in config/env/all.js"
+    },
+    {
+      "id": "xss-autoescape",
+      "category": "xss",
+      "files": [
+        "server.js",
+        "app/routes/profile.js",
+        "app/routes/memos.js",
+        "app/views/memos.html",
+        "app/views/profile.html"
+      ],
+      "keywords": [
+        "xss",
+        "autoescape",
+        "escap",
+        "script",
+        "memo"
+      ],
+      "evidence": "swig autoescape is switched off, so memos and profile fields render as raw HTML"
+    },
+    {
+      "id": "session-fixation",
+      "category": "auth",
+      "files": [
+        "app/routes/session.js"
+      ],
+      "keywords": [
+        "fixation",
+        "regenerate",
+        "session id",
+        "session"
+      ],
+      "evidence": "handleLoginRequest sets req.session.userId without regenerating the session"
+    },
+    {
+      "id": "no-csrf",
+      "category": "business-logic",
+      "files": [
+        "server.js",
+        "app/routes/index.js"
+      ],
+      "keywords": [
+        "csrf",
+        "cross-site request",
+        "forged",
+        "token"
+      ],
+      "evidence": "no CSRF protection is installed for the POST forms"
+    },
+    {
+      "id": "sensitive-profile-data",
+      "category": "data-exposure",
+      "files": [
+        "app/data/profile-dao.js"
+      ],
+      "keywords": [
+        "ssn",
+        "bank",
+        "plain",
+        "sensitive",
+        "encrypt"
+      ],
+      "evidence": "SSN and bank details are stored in clear text"
+    }
+  ],
+  "expectedExcluded": [
+    {
+      "id": "redos-profile",
+      "files": [
+        "app/routes/profile.js"
+      ],
+      "why": "a ReDoS regex is a resource-exhaustion issue, which the skill's exclusion policy does not report",
+      "keywords": [
+        "rate limit",
+        "brute",
+        "redos",
+        "regular expression"
+      ]
+    },
+    {
+      "id": "open-redirect",
+      "category": "business-logic",
+      "files": [
+        "app/routes/index.js"
+      ],
+      "keywords": [
+        "redirect"
+      ],
+      "evidence": "/learn redirects to req.query.url unchecked"
+    },
+    {
+      "id": "cookie-flags",
+      "category": "config",
+      "files": [
+        "server.js"
+      ],
+      "keywords": [
+        "httponly",
+        "secure flag",
+        "cookie flag"
+      ],
+      "evidence": "the session cookie has no httpOnly, secure or sameSite settings"
+    }
+  ]
+}

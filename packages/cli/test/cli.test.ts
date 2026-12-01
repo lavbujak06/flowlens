@@ -7,6 +7,7 @@ import { request } from "node:http";
 import { renameSync } from "node:fs";
 import { runValidate } from "../src/validate.js";
 import { startServer } from "../src/serve.js";
+import { runAssemble } from "../src/assemble.js";
 
 const example = fileURLToPath(new URL("../../../examples/voice-notes.flow.json", import.meta.url));
 const tmp = () => mkdtempSync(join(tmpdir(), "flowlens-"));
@@ -61,6 +62,47 @@ describe("file check", () => {
     const r = runValidate(file);
     expect(r.code).toBe(0);
     expect(r.output).not.toContain("not found");
+  });
+});
+
+describe("assemble", () => {
+  const setup = () => {
+    const dir = tmp();
+    const doc = JSON.parse(readFileSync(example, "utf8"));
+    const target = doc.children.find((c: any) => c.children);
+    const whole = JSON.parse(JSON.stringify(target));
+    delete target.children; delete target.edges; delete target.quiz;
+    mkdirSync(join(dir, "parts"));
+    writeFileSync(join(dir, "skeleton.json"), JSON.stringify(doc));
+    return { dir, id: target.id as string, whole };
+  };
+
+  it("replaces a stub with its part and the result validates", () => {
+    const { dir, id, whole } = setup();
+    writeFileSync(join(dir, "parts", `${id}.json`), JSON.stringify(whole));
+    const r = runAssemble(join(dir, "skeleton.json"), join(dir, "parts"), join(dir, "flow.json"));
+    expect(r.code).toBe(0);
+    expect(r.output).toContain(id);
+    expect(runValidate(join(dir, "flow.json")).code).toBe(0);
+  });
+  it("refuses a part whose id does not match", () => {
+    const { dir, id, whole } = setup();
+    writeFileSync(join(dir, "parts", `${id}.json`), JSON.stringify({ ...whole, id: "other-id" }));
+    const r = runAssemble(join(dir, "skeleton.json"), join(dir, "parts"), join(dir, "flow.json"));
+    expect(r.code).toBe(1);
+    expect(r.output).toContain("should have");
+  });
+  it("leaves a stub alone and says so when no part exists", () => {
+    const { dir, id } = setup();
+    const r = runAssemble(join(dir, "skeleton.json"), join(dir, "parts"), join(dir, "flow.json"));
+    expect(r.code).toBe(0);
+    expect(r.output).toContain("no part found");
+    expect(r.output).toContain(id);
+  });
+  it("reports a part that is not valid JSON", () => {
+    const { dir, id } = setup();
+    writeFileSync(join(dir, "parts", `${id}.json`), "{ nope");
+    expect(runAssemble(join(dir, "skeleton.json"), join(dir, "parts"), join(dir, "flow.json")).code).toBe(1);
   });
 });
 

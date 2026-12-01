@@ -1,0 +1,30 @@
+# Quiz: test understanding, not memory
+
+Each zoom level that has children needs 2 to 5 multiple-choice questions (3 or 4 options). Write them after the map and findings are done, from what you read, because a question you cannot answer from the code is a bad question.
+
+## What to ask
+
+Pick from these four kinds, mixed within a level:
+
+1. **Scenario ("what would happen if")**: a concrete situation and what the app does. "A user uploads a file that is too big. What happens next?"
+2. **Debugging**: a symptom and where to look first. "Notes save but never show up in the list. Which step is the first place to check?"
+3. **Decision**: why the project is built this way. "Why does the app check the owner of a note on the server rather than hiding the button?"
+4. **Trace**: follow the data. "Which part receives the audio file right after the recorder?"
+
+Where it fits, ask the reader to predict before the answer is shown ("what do you expect the app to do when the login token has expired?"), and for the error-handling nodes ask what goes wrong, not just what goes right.
+
+## What never to ask
+
+Definitions ("what is middleware?"), file or folder names, syntax, function names, counts, or anything answerable by pattern-matching words in the question. Never put code in a question or option.
+
+## Writing them
+
+- Exactly one option is clearly right according to the code, and anyone who read the level's nodes can derive it. Do not rely on facts you did not put in the map.
+- Wrong options are what a beginner would plausibly believe, not nonsense. Do not make the right option longer or more detailed than the others.
+- `explanation`: say why the right answer is right, and why the most tempting wrong one is wrong, in two or three sentences, in an encouraging tone.
+- `focusNodeIds` lists the nodes of that level the question is about.
+- **Answer positions.** Do not put the right answer first or second by habit. Across the whole file, rotate it deliberately: for question number k, put it in position (k mod 3) + 1 of the options, then shuffle the other options around it. `flowlens validate` warns if one position holds more than half the answers.
+
+## Check before you finish
+
+Pick up to four of the questions. For each, start a fresh subagent with only the project folder, the level's node names and the question with its options (no answer, no explanation), and ask it to answer from the code and say which option it picked and why. If it picks a different option, or cannot decide, the question is ambiguous or wrong: rewrite it and ask once more. With no subagent available, do the same yourself from the code and say so in the report.
