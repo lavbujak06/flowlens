@@ -32,7 +32,8 @@ Work from `.flowlens/context.md`, then go back to the code.
 
 1. **Every entry point.** Use Grep to list each route, handler, webhook, scheduled job and command. Compare siblings: an entry point that checks less than its neighbours (caller identity, ownership of the thing touched) is a lead.
 2. **Follow input to sinks.** For each place user input enters (query, body, headers, uploads, URL parts, stored data later displayed), follow it to where it is used: a database query, a shell or file call, `eval` or dynamic code, XML or other parsers, an outgoing web request, a page being rendered. Note every step that cleans or checks it.
-3. **Whole-repository searches** for patterns you may not have read: secret-looking strings in tracked code, queries built by joining text, `eval`/`exec`/`spawn`, deserialisers, raw HTML output, debug switches, password handling, token generation (is it random enough to guess?), and session setup.
+3. **Secrets sweep (always).** Grep the whole repository, config and example folders included, for key, secret, token, password and connection-string assignments whose value is a literal string (not read from the environment), and for `.env` files that are tracked. Look at every hit: a real-looking value in tracked code or config is a candidate even if it is also used as a default. Placeholders like `changeme` in an example file are not.
+3b. **Other whole-repository searches** for patterns you may not have read: queries built by joining text, `eval`/`exec`/`spawn`, deserialisers, raw HTML output, debug switches, password handling, token generation (is it random enough to guess?), and session setup.
 4. **Checklist sweep.** Before the second wave, answer each of these from the code, one line each in your notes: how passwords are stored (plain, fast hash, or a slow salted hash); whether secrets (session secret, keys, database passwords) are written in tracked files; whether a new session id is issued at login; whether sensitive personal or financial fields (tax numbers, bank details, ID numbers) are stored or returned unprotected; whether state-changing forms have any forgery protection; whether every file, query and outbound-request call that takes user input is guarded. A "no" or "unprotected" is a candidate.
 5. **Second wave.** After the first list, reread the entry points that produced no lead and ask: what would an attacker try here that I did not check? Add what you find.
 
@@ -40,7 +41,7 @@ Write `.flowlens/candidates.json`: an array of objects with `id` (short kebab-ca
 
 ## Phase C: verify each candidate separately
 
-For every candidate, start a fresh subagent (the Agent tool) with the prompt in `verifier.md`, giving it only the candidate, the project folder and the policy above. Do not give it your reasoning or tell it you believe the claim. Run up to 5 at a time. Each returns one of:
+For every candidate, start a fresh subagent (the Agent tool) with the prompt in `verifier.md`, giving it only the candidate, the project folder and the policy above. Do not give it your reasoning or tell it you believe the claim. Run up to 5 at a time. To save cost, candidates you rate `low` may be checked together, up to 4 per subagent, with the verifier prompt asking for one JSON object per candidate in a list; `medium` and above always get their own subagent. Each returns one of:
 
 - `confirmed`: the checker followed the path through the code and found no check that stops it, and can state the damage. Keep it, `confidence: "high"`.
 - `needs_validation`: the path looks real but something could not be settled by reading (runtime config, a dependency's behaviour). Keep it, `confidence: "medium"`, and say in `whatIsWrong` what is unconfirmed.

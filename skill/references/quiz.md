@@ -1,6 +1,6 @@
 # Quiz: test understanding, not memory
 
-Each zoom level that has children needs 2 to 5 multiple-choice questions (3 or 4 options). Write them after the map and findings are done, from what you read, because a question you cannot answer from the code is a bad question.
+Each zoom level that has children needs 2 to 5 multiple-choice questions (3 or 4 options). Aim for 4 on the top level and on any level with five or more children, and at least 3 elsewhere; fewer than that is too little to tell whether the reader understood the level. Write them after the map and findings are done, from what you read, because a question you cannot answer from the code is a bad question.
 
 ## What to ask
 

@@ -19,7 +19,7 @@ Rules:
 5. Reject it if it is any of: denial of service, resource exhaustion, missing rate or attempt limits, regex slowness, hardening with no attack (headers, cookie flags, unused weak settings), open redirect, a secret only in an untracked file, a dev-only or test-only path, or a theory with no path.
 6. Do not edit any files and do not run the project.
 
-Reply with only this JSON:
+Reply with only this JSON (if you were given several claims, a JSON list with one such object per claim, each with the claim's id):
 
 {"verdict": "confirmed" | "needs_validation" | "rejected", "severity": "critical"|"high"|"medium"|"low", "attacker": "...", "path": "the steps from input to damage, with file names", "blockedBy": "the check that stops it, or empty", "unsettled": "what reading could not decide, or empty", "damage": "one sentence"}
 
