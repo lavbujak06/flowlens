@@ -13,6 +13,14 @@ The reader is a beginner who built this app with AI help and cannot yet explain 
 2. Decide the scope. If the user named a feature ("how does login work?"), map only that feature (`"scope": "feature"`). Otherwise map the whole project (`"scope": "project"`). Put their question in `question`.
 3. Skip: `node_modules`, build output, lockfiles, generated files, tests (unless the question is about them), vendored code.
 
+### Large or unusual projects
+
+- **Count before you read.** List the top-level folders with a rough file count each. Every top-level app, package or service must end up either mapped as its own top-level node or named in your final report as not mapped. Do not silently leave one out. In a monorepo, treat each app or package as its own system.
+- **Spend depth where it matters.** In a big project you cannot read everything. Read entry points first, then the code that handles logins, money, user data, file uploads, and calls to outside services. Drill those nodes down to modules. Leave quiet areas (styling, content, build scripts) as one node each and say in its `summary` that it was only skimmed.
+- **No README or notes?** Work from the manifest files, entry points and folder names, and say so in your report.
+- **A library, not an app?** There is no user flow, so map how a caller's request travels through the library's public entry point to its core and back.
+- **Generated or data folders** (large JSON, images, migrations) are not logic: name them in one node at most.
+
 ## 2. Trace the real logic
 
 Follow data, not folders. Start at an entry point (a page, route, webhook, job or command) and follow what it hands to the next piece until it reaches storage, an external service or the user. For each hop ask: what goes in, what rule is applied, what comes out, what happens on failure. Read the actual code for every hop you will describe. If you did not read it, do not describe it.
@@ -50,6 +58,6 @@ Each zoom level needs 2 to 5 multiple-choice questions (3 or 4 options) that tes
 
 ## 7. Report
 
-End with three or four lines: what you mapped, how many findings (and the most serious one in a sentence), and anything you could not follow (dynamic code, missing files). Say what you did not read. Do not paste the JSON.
+End with three or four lines: what you mapped, how many findings (and the most serious one in a sentence), and anything you could not follow (dynamic code, missing files). Say which top-level folders or apps you did not map and what you only skimmed. Do not paste the JSON.
 
 See `references/schema.md` for the exact fields and limits, and `examples/voice-notes.flow.json` in the flowlens repo for a complete example.
