@@ -42,7 +42,7 @@ if (!existsSync(base)) {
   execFileSync("node", [join(here, "sanitize.mjs"), base, caseFile], { stdio: "inherit" });
 }
 
-const prompt = "Use the flowlens:map skill to map how this whole project works. Do not run flowlens open; stop after validate passes.";
+const prompt = "Use the flowlens:map skill to map how this whole project works. Do not run flowlens open; stop after save.";
 const tools = "Read,Glob,Grep,Write,Edit,Agent,Task,Bash(flowlens:*),Bash(ls:*),Bash(find:*),Bash(wc:*)";
 
 function one(n) {
@@ -59,7 +59,7 @@ function one(n) {
       let meta = {};
       try { meta = JSON.parse(stdout); } catch { /* keep empty */ }
       const result = { run: n, secs, costUsd: meta.total_cost_usd ?? null, turns: meta.num_turns ?? null, outputTokens: meta.usage?.output_tokens ?? null };
-      const file = join(dir, "flow.json");
+      const file = join(dir, ".flowlens/flow.json");
       if (!existsSync(file)) { done({ ...result, valid: false, error: "no flow.json written" }); return; }
       let v = "";
       try { v = execFileSync("node", [cli, "validate", file], { encoding: "utf8" }); result.valid = true; }

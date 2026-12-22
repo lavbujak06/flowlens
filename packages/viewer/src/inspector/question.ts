@@ -5,7 +5,7 @@ import { nameList } from "../map/text";
 export function filesOf(node: FlowNode): string[] {
   if (node.kind === "module") return node.files;
   if (node.kind === "actor") return [];
-  return [...new Set((node.children ?? []).flatMap(filesOf))];
+  return [...new Set([...(node.files ?? []), ...(node.children ?? []).flatMap(filesOf)])];
 }
 
 /** A question the reader can paste into Claude Code. It names real files, so Claude can read them first. */

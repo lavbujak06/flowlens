@@ -1,6 +1,6 @@
-# flow.json reference
+# Map file reference
 
-All objects are strict: unknown keys are errors. Run `flowlens validate flow.json` to check.
+All objects are strict: unknown keys are errors. Run `flowlens validate .flowlens/flow.json` to check.
 
 ## Document
 
@@ -15,7 +15,7 @@ All objects are strict: unknown keys are errors. Run `flowlens validate flow.jso
 | `children` | 2 to 9 nodes; up to 30 for a large project with that many separate parts |
 | `edges` | edges between the top-level nodes, at least one; every node must be connected to another |
 | `quiz` | 2 to 5 questions about the top level |
-| `vulnerabilities` | array, may be empty |
+| `vulnerabilities` | array, may be empty. `flowlens save` moves it to a private file |
 | `notMapped` | optional, up to 30 of `{ name, reason }` (name max 120, reason max 200): real folders, apps or packages you chose not to trace. Required in practice for any project where you left code out |
 
 ## Node
@@ -24,7 +24,7 @@ Common: `id` (kebab-case, unique file-wide), `label` (max 32), `icon`, `kind`, `
 
 - `kind: "actor"`: leaf, no other fields.
 - `kind: "module"`: leaf, plus `files: string[]` (at least 1, real paths).
-- `kind: "system" | "feature" | "step"`: optional `children` (2 to 9), `edges`, `quiz` (max 5). If `children` is present, `edges` must be non-empty and `quiz` must have at least 2 questions.
+- `kind: "system" | "feature" | "step"`: optional `children` (2 to 9), `edges`, `quiz` (max 5). Without `children`, give `files` (at least 1, real paths). If `children` is present, `edges` must be non-empty and `quiz` must have at least 2 questions.
 
 Maximum depth 6.
 

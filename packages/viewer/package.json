@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": { "./picture": "./src/picture.ts" },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

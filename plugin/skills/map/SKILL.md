@@ -1,21 +1,23 @@
 ---
 name: map
-description: Map how a codebase works as a flow.json (drill-down diagram, plain-English explanations, independently verified security findings and quiz questions) and open it with the flowlens CLI. Use when the user asks how their project works, wants to understand or be quizzed on their code, or asks for a flowlens map or a security check of what the app does.
-allowed-tools: Bash(flowlens validate *), Bash(flowlens assemble *), Bash(flowlens open *)
+description: Map how a codebase works (drill-down diagram, plain-English explanations, independently verified security findings and quiz questions) save the map in the repo and open it in the browser. Use when the user asks how their project works, wants to understand or be quizzed on their code, or asks for a flowlens map or a security check of what the app does.
+allowed-tools: Edit(.flowlens/**), Bash(flowlens *)
 ---
 
 # flowlens: map a codebase for someone who did not write it
 
-The reader is a beginner who built this app with AI help and cannot yet explain it. Your job is to write one file, `flow.json`, that shows how data moves between the project's parts, then open it in their browser. Never put source code in it. Describe everything in plain words.
+The reader is a beginner who built this app with AI help and cannot yet explain it. Your job is to write one file, `.flowlens/flow.json`, that shows how data moves between the project's parts, then save it with their code and open it in their browser. Never put source code in it. Describe everything in plain words.
 
-The work has four phases. Keep scratch notes in a `.flowlens/` folder in the project (safe to delete afterwards). Do not skip a phase: one pass over the code is not enough, which is why finding problems and checking them are separate jobs done by separate readers.
+The work has four phases. Work in a `.flowlens/` folder in the project. It stays on this computer, so before anything else write `.flowlens/.gitignore` with the single line `*`. Do not skip a phase: one pass over the code is not enough, which is why finding problems and checking them are separate jobs done by separate readers.
 
 | Phase | Output | Details |
 |---|---|---|
 | A. Map | `.flowlens/context.md` and the tree | this file, sections 1 to 3 |
 | B. Hunt | `.flowlens/candidates.json` | `references/security.md` |
 | C. Verify | a verdict per candidate | `references/verifier.md` |
-| D. Write | `flow.json`, quiz, validate | sections 4 and 5, `references/quiz.md` |
+| D. Write | `.flowlens/flow.json`, quiz, validate, save | sections 4 and 5, `references/quiz.md` |
+
+**Is there a map already?** If `flowlens/map.json` exists and the user wants it brought up to date, use the flowlens:update skill instead: it costs far less. If they only want to see it, run `flowlens open`. If there is only a `flow.json` in the project root, it comes from an older version. `flowlens save flow.json` turns it into the new form. Then ask before deleting the old file.
 
 ## 1. Orient (cheap first)
 
@@ -34,11 +36,12 @@ Write `.flowlens/context.md` as you go, in plain notes: the stack, every entry p
 
 ## 3. Build the tree
 
-`flow.json` is a recursive tree. Every node that has `children` is one zoom level and owns that level's `edges` and `quiz`.
+The map is a recursive tree. Every node that has `children` is one zoom level and owns that level's `edges` and `quiz`.
 
 - Top level: 2 to 9 nodes. The top level shows the whole picture; lower levels show how one node works inside (also 2 to 9).
 - Only a large project (see `references/large-repos.md`) may go above 9 at the top, up to 30, and only for parts that are truly separate, such as different services. Above 14 the viewer folds the least connected parts into numbered dots. Never split a part just to reach a higher number.
 - Nodes with `kind: "module"` are the floor: they list the `files` they stand for and have no children. `actor` nodes (a user, an outside system) are also leaves.
+- A `system`, `feature` or `step` with nothing inside also lists its `files`. The files are how flowlens notices that a part is out of date, so list every file whose logic the part describes, and only those.
 - `system`, `feature` and `step` nodes may have children. Only add children where there is something worth seeing. Keep depth to 4 or less in practice (hard limit 6).
 - Every node must have at least one edge to another node in its level. If nothing connects to it, either you missed a handoff or it belongs in `notMapped`.
 - An edge is data handed from one node to another **within the same level**. Label it with what is handed over ("audio file", "user id"), not how.
@@ -55,14 +58,17 @@ Read `references/security.md` and follow it: hunt into `.flowlens/candidates.jso
 
 Read `references/quiz.md`. Each zoom level needs 2 to 5 questions built from what you actually read, testing whether the reader could act on it, not recall it.
 
-## 6. Validate, then open
+**Keep findings out of the rest of the map.** The findings stay on this computer, but the map goes in the repo, where strangers may read it. In labels, inspector fields, arrows, quiz and `notMapped`, say what a part does and never that a check is missing or how to get around one. If `onFailure` or `rule` cannot be told honestly without giving away a finding, describe the normal behaviour only.
 
-1. Write the file as `flow.json` in the project root (or the path the user gave). Write the JSON directly with your file-writing tool. Do not generate it with a helper script, which only adds a step that can fail.
-2. Run `flowlens validate flow.json`. The `flowlens` command comes with this plugin, so there is nothing to install. It lists each problem with a JSON path. Fix every error and run it again until it says the file is valid. It also prints warnings. Fix these too: a file that does not exist (look up the real path), explanations that are too short or repeated (say what each part really does), and a quiz whose right answer is usually the longest option (lengthen the wrong ones). A "may be source code" warning needs a look: reword it if it is code, leave it if it is an ordinary sentence. Do not tell the user it is done before the errors are gone and every other warning is dealt with.
-3. Run `flowlens open flow.json`. Tell the user the address it prints, and that editing `flow.json` reloads the page. (If the user said not to open it, stop after validate.)
+## 6. Validate, save, then open
+
+1. Write the file as `.flowlens/flow.json`. Write the JSON directly with your file-writing tool. Do not generate it with a helper script, which only adds a step that can fail.
+2. Run `flowlens validate .flowlens/flow.json`. The `flowlens` command comes with this plugin, so there is nothing to install. It lists each problem with a JSON path. Fix every error and run it again until it says the file is valid. It also prints warnings. Fix these too: a file that does not exist (look up the real path), explanations that are too short or repeated (say what each part really does), and a quiz whose right answer is usually the longest option (lengthen the wrong ones). A "may be source code" warning needs a look: reword it if it is code, leave it if it is an ordinary sentence. Do not tell the user it is done before the errors are gone and every other warning is dealt with.
+3. Run `flowlens save .flowlens/flow.json`. It puts the map and a picture of it in `flowlens/`, and the findings in `.flowlens/`. Fix what it warns about in `.flowlens/flow.json` and save again.
+4. Run `flowlens open` in the background, because it keeps running. Tell the user the address it prints. (If the user said not to open it, stop after save.)
 
 ## 7. Report
 
-End with a short report: what you mapped; how many findings, how each was checked (independent checker, or "checked by me only" if you had no way to start a separate reader) and the most serious one in a sentence; which top-level folders or apps you did not map and what you only skimmed; anything you could not follow. Do not paste the JSON.
+End with a short report: what you mapped; how many findings, how each was checked (independent checker, or "checked by me only" if you had no way to start a separate reader) and the most serious one in a sentence; which top-level folders or apps you did not map and what you only skimmed; anything you could not follow. Say that the `flowlens/` folder can be committed with their code, that the findings stay on this computer, and that the map will be brought up to date after replies that change mapped code (`flowlens auto off` stops that). Do not commit it yourself unless asked. Do not paste the JSON.
 
 See `references/schema.md` for the exact fields and limits, and `references/example.flow.json` for a complete example.

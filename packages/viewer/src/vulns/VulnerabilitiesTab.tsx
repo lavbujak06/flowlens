@@ -7,8 +7,9 @@ import { CONFIDENCE } from "./confidence";
 const ORDER: Severity[] = ["critical", "high", "medium", "low"];
 const NAME: Record<Severity, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 
-export function VulnerabilitiesTab({ vulns, focusId, nodeLabel, onShow }: {
-  vulns: Vulnerability[]; focusId: string | null; nodeLabel: (id: string) => string; onShow: (v: Vulnerability) => void;
+export function VulnerabilitiesTab({ vulns, old, focusId, nodeLabel, onShow }: {
+  /** `old` has the ids of findings whose code has changed since. */
+  vulns: Vulnerability[]; old: Set<string>; focusId: string | null; nodeLabel: (id: string) => string; onShow: (v: Vulnerability) => void;
 }) {
   useEffect(() => { if (focusId) document.getElementById(`finding-${focusId}`)?.scrollIntoView({ block: "center" }); }, [focusId]);
 
@@ -32,6 +33,7 @@ export function VulnerabilitiesTab({ vulns, focusId, nodeLabel, onShow }: {
         <article key={v.id} id={`finding-${v.id}`} className="card" data-severity={v.severity}>
           <p className="severity"><i />{NAME[v.severity]} severity<span>{CONFIDENCE[v.confidence].label}</span></p>
           <h2>{v.title}</h2>
+          {old.has(v.id) && <p className="old-note"><i />The code changed after this was found, so it may be fixed. Ask Claude to check it again.</p>}
           <p className="summary">{v.whatIsWrong}</p>
           <div className="folds">
             <Fold group={v.id} title="Why it is dangerous"><p>{v.whyDangerous}</p></Fold>

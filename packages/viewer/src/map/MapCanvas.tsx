@@ -17,6 +17,8 @@ interface Props {
   selectedId: string | null;
   flagged: Set<string>;
   seen: Set<string>;
+  /** Parts whose code changed after the map was made, or that have such a part inside. */
+  old: Set<string>;
   /** In the quiz: the parts a question was about, and whether it was answered right. */
   highlight: Record<string, "right" | "wrong">;
   panelOpen: boolean;
@@ -30,7 +32,7 @@ interface Props {
 
 /** One level of the map. Remount it (with a key) for another level. */
 export const MapCanvas = forwardRef<LensMap | null, Props>(function MapCanvas(props, ref) {
-  const { nodes, edges, selectedId, flagged, seen, highlight, panelOpen, arrival } = props;
+  const { nodes, edges, selectedId, flagged, seen, old, highlight, panelOpen, arrival } = props;
   const box = useRef<HTMLDivElement>(null), map = useRef<LensMap | null>(null);
   const layout = useMemo(() => layoutMap(nodes, edges), [nodes, edges]);
   const latest = useRef(props);
@@ -65,11 +67,11 @@ export const MapCanvas = forwardRef<LensMap | null, Props>(function MapCanvas(pr
   return (
     <div className={`map${peek ? " peeking" : ""}`}>
       <div ref={box} className="scene" onClick={click}>
-        <Drawing nodes={nodes} edges={edges} layout={layout} selectedId={selectedId} flagged={flagged} seen={seen} highlight={highlight} />
+        <Drawing nodes={nodes} edges={edges} layout={layout} selectedId={selectedId} flagged={flagged} seen={seen} old={old} highlight={highlight} />
         <div className="labels">
           {nodes.map((n) => (
             <div key={n.id} className="label name" data-node={n.id} data-mark={highlight[n.id]} data-selected={n.id === selectedId || undefined}>
-              <button className="label-text" aria-label={`${n.label}${canDrill(n) ? ", go inside" : ", read about it"}${flagged.has(n.id) ? ", has a security finding" : ""}`}>
+              <button className="label-text" aria-label={`${n.label}${canDrill(n) ? ", go inside" : ", read about it"}${flagged.has(n.id) ? ", has a security finding" : ""}${old.has(n.id) ? ", out of date" : ""}`}>
                 {wrap(n.label, 18).map((l, i) => <span key={i}>{l}</span>)}
               </button>
               <button className="label-info" aria-label={`About ${n.label}`} onClick={(e) => { e.stopPropagation(); props.onInfo(n.id); }}><Mark name="info" /></button>
@@ -102,7 +104,7 @@ export const MapCanvas = forwardRef<LensMap | null, Props>(function MapCanvas(pr
 });
 
 /** The picture itself. Positions here are the unfolded ones; createLensMap moves things from there. */
-function Drawing({ nodes, edges, layout, selectedId, flagged, seen, highlight }: Pick<Props, "nodes" | "edges" | "selectedId" | "flagged" | "seen" | "highlight"> & { layout: ReturnType<typeof layoutMap> }) {
+function Drawing({ nodes, edges, layout, selectedId, flagged, seen, old, highlight }: Pick<Props, "nodes" | "edges" | "selectedId" | "flagged" | "seen" | "old" | "highlight"> & { layout: ReturnType<typeof layoutMap> }) {
   const { size, ring, hub, places } = layout, big = nodes.length > FOLD_ABOVE, rim = Math.max(24, ring * 0.07);
   const icon = Math.round(size * 0.74), badge = size * 0.76;
   // Data moves at the same pace on every line, so long lines carry more of it.
@@ -135,9 +137,10 @@ function Drawing({ nodes, edges, layout, selectedId, flagged, seen, highlight }:
       ))}
       {nodes.map((n) => (
         <g key={n.id} className={n.id === hub ? "part hub" : "part"} data-node={n.id} data-id={n.id}
-          data-selected={n.id === selectedId || undefined} data-flagged={flagged.has(n.id) || undefined} data-seen={seen.has(n.id) || undefined} data-mark={highlight[n.id]}>
+          data-selected={n.id === selectedId || undefined} data-flagged={flagged.has(n.id) || undefined} data-seen={seen.has(n.id) || undefined} data-old={old.has(n.id) || undefined} data-mark={highlight[n.id]}>
           <circle className="hit" r={size + 12} />
           <circle className="face" r={size} />
+          <circle className="old" r={size + 7} />
           {canDrill(n) && n.kind !== "module" && n.kind !== "actor" && segments(size, n.children!.length).map((d, i) => <path key={i} className="rim" d={d} />)}
           <g transform={`translate(${-icon / 2} ${-icon / 2})`}><Icon name={n.icon} size={icon} /></g>
           <circle className="flag" cx={badge} cy={-badge} r={big ? 4 : 5.5} />

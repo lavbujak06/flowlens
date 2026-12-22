@@ -162,6 +162,8 @@ export function crossCheck(doc: FlowDocument): Issue[] {
       Object.values(n.inspector).forEach((t) => checkText(t, `${p}.inspector`, issues));
       checkText(n.label, `${p}.label`, issues);
       if (n.kind === "module" || n.kind === "actor") return;
+      if (!n.children && !n.files)
+        issues.push({ level: "warning", path: p, message: `"${n.id}" has nothing inside and names no files, so nobody can tell when it is out of date; add the files it stands for` });
       if (n.children) {
         if (!n.edges || n.edges.length === 0)
           issues.push({ level: "error", path: p, message: `"${n.id}" has children but no edges between them` });
