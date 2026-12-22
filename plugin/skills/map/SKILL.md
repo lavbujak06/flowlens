@@ -1,6 +1,7 @@
 ---
-name: flowlens
+name: map
 description: Map how a codebase works as a flow.json (drill-down diagram, plain-English explanations, independently verified security findings and quiz questions) and open it with the flowlens CLI. Use when the user asks how their project works, wants to understand or be quizzed on their code, or asks for a flowlens map or a security check of what the app does.
+allowed-tools: Bash(flowlens validate *), Bash(flowlens assemble *), Bash(flowlens open *)
 ---
 
 # flowlens: map a codebase for someone who did not write it
@@ -57,11 +58,11 @@ Read `references/quiz.md`. Each zoom level needs 2 to 5 questions built from wha
 ## 6. Validate, then open
 
 1. Write the file as `flow.json` in the project root (or the path the user gave). Write the JSON directly with your file-writing tool. Do not generate it with a helper script, which only adds a step that can fail.
-2. Run `npx flowlens validate flow.json`. It lists each problem with a JSON path. Fix every error and run it again until it says the file is valid. It also prints warnings. Fix these too: a file that does not exist (look up the real path), explanations that are too short or repeated (say what each part really does), and a quiz whose right answer is usually the longest option (lengthen the wrong ones). A "may be source code" warning needs a look: reword it if it is code, leave it if it is an ordinary sentence. Do not tell the user it is done before the errors are gone and every other warning is dealt with.
-3. Run `npx flowlens open flow.json`. Tell the user the address it prints, and that editing `flow.json` reloads the page. (If the user said not to open it, stop after validate.)
+2. Run `flowlens validate flow.json`. The `flowlens` command comes with this plugin, so there is nothing to install. It lists each problem with a JSON path. Fix every error and run it again until it says the file is valid. It also prints warnings. Fix these too: a file that does not exist (look up the real path), explanations that are too short or repeated (say what each part really does), and a quiz whose right answer is usually the longest option (lengthen the wrong ones). A "may be source code" warning needs a look: reword it if it is code, leave it if it is an ordinary sentence. Do not tell the user it is done before the errors are gone and every other warning is dealt with.
+3. Run `flowlens open flow.json`. Tell the user the address it prints, and that editing `flow.json` reloads the page. (If the user said not to open it, stop after validate.)
 
 ## 7. Report
 
 End with a short report: what you mapped; how many findings, how each was checked (independent checker, or "checked by me only" if you had no way to start a separate reader) and the most serious one in a sentence; which top-level folders or apps you did not map and what you only skimmed; anything you could not follow. Do not paste the JSON.
 
-See `references/schema.md` for the exact fields and limits, and `examples/voice-notes.flow.json` in the flowlens repo for a complete example.
+See `references/schema.md` for the exact fields and limits, and `references/example.flow.json` for a complete example.

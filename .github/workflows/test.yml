@@ -19,5 +19,13 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # People install plugin/ straight from GitHub, so the built files in it must match the source.
+      - name: Check that plugin/ is up to date
+        run: |
+          if [ -n "$(git status --porcelain plugin)" ]; then
+            git status --porcelain plugin
+            echo "::error::plugin/ does not match the source. Run npm run build and commit plugin/."
+            exit 1
+          fi
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e

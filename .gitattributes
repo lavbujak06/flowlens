@@ -1,0 +1,4 @@
+# The launcher must keep its line endings: `sh` cannot run it with Windows ones.
+plugin/bin/flowlens text eol=lf
+# Built by `npm run build`. Kept in the repo because Claude Code installs the plugin straight from GitHub.
+plugin/lib/** -text -diff linguist-generated

@@ -10,10 +10,10 @@ const TYPES: Record<string, string> = {
   ".woff2": "font/woff2", ".map": "application/json",
 };
 
-/** The built viewer sits next to the CLI bundle once packaged, or in the monorepo when developing. */
+/** The built viewer sits beside the bundle in the plugin, in the npm package, or in the monorepo when developing. */
 export function findViewerDir(): string | null {
   const here = fileURLToPath(new URL(".", import.meta.url));
-  for (const rel of ["../viewer-dist", "../../viewer/dist"]) {
+  for (const rel of ["viewer", "../viewer-dist", "../../viewer/dist"]) {
     const dir = resolve(here, rel);
     if (existsSync(join(dir, "index.html"))) return dir;
   }

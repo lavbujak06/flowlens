@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { version } from "../package.json";
 import { runValidate } from "./validate.js";
 import { runAssemble } from "./assemble.js";
 import { findViewerDir, openBrowser, startServer } from "./serve.js";
@@ -11,6 +12,7 @@ Usage
   flowlens assemble <skeleton.json> <partsDir> [-o flow.json]
                                             Fill a skeleton's top-level nodes from <partsDir>/<id>.json
   flowlens open <flow.json> [options]       Show the map in your browser
+  flowlens --version                        Print the version
 
 Options for open
   --port <number>   Port to use (default 4173; a free one is chosen if it is busy)
@@ -20,6 +22,7 @@ Options for open
 async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") { console.log(HELP); return cmd ? 0 : 1; }
+  if (cmd === "--version" || cmd === "-v") { console.log(version); return 0; }
 
   const flags = new Set(rest.filter((a) => a.startsWith("--")));
   const portIdx = rest.indexOf("--port");
@@ -57,7 +60,7 @@ async function main(argv: string[]): Promise<number> {
     const port = portArg === undefined ? 4173 : Number(portArg);
     if (!Number.isInteger(port) || port < 0 || port > 65535) { console.error(`Invalid --port: ${portArg}`); return 1; }
     const viewerDir = findViewerDir();
-    if (!viewerDir) { console.error("The viewer is not built. In the repo, run: npm run build -w flowlens"); return 1; }
+    if (!viewerDir) { console.error("The viewer is not built. In the repo, run: npm run build"); return 1; }
     const { url } = await startServer({ file: path, port, viewerDir });
     console.log(`flowlens is running at ${url}\nPress Ctrl+C to stop. The page reloads when ${file} changes.`);
     if (!flags.has("--no-open")) openBrowser(url);

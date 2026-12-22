@@ -1,6 +1,6 @@
 # flow.json reference
 
-All objects are strict: unknown keys are errors. Run `npx flowlens validate flow.json` to check.
+All objects are strict: unknown keys are errors. Run `flowlens validate flow.json` to check.
 
 ## Document
 

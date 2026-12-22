@@ -1,0 +1,12 @@
+{
+  "name": "flowlens",
+  "description": "See how your code works, as a map you can click through",
+  "owner": { "name": "lavbujak06" },
+  "plugins": [
+    {
+      "name": "flowlens",
+      "source": "./plugin",
+      "description": "Draws a map of how your project works, explains each part in plain words and quizzes you on it"
+    }
+  ]
+}
