@@ -11,7 +11,7 @@ export interface ScopeView {
 /** A path is the list of node ids you drilled through. [] is the whole document. */
 export function resolveScope(doc: FlowDocument, path: string[]): { view: ScopeView; trail: { label: string; path: string[] }[] } {
   let view: ScopeView = { title: doc.title, children: doc.children, edges: doc.edges, quiz: doc.quiz };
-  const trail = [{ label: doc.title, path: [] as string[] }];
+  const trail = [{ label: doc.scope === "project" ? "Whole project" : doc.title, path: [] as string[] }];
   const walked: string[] = [];
   for (const id of path) {
     const node = view.children.find((c) => c.id === id);

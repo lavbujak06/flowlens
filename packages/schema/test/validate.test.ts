@@ -45,10 +45,13 @@ describe("schema errors", () => {
   it("rejects a scope with only one child", () => {
     expect(errorsFor((d) => { find(d, "voice-pipeline").children = [find(d, "show-note")]; }).length).toBeGreaterThan(0);
   });
-  it("rejects more than 9 children", () => {
-    expect(errorsFor((d) => {
-      d.children = Array.from({ length: 10 }, (_, i) => ({ ...structuredClone(d.children[0]), id: `n-${i}` }));
-    }).length).toBeGreaterThan(0);
+  it("allows 30 parts at the top and 9 inside a part", () => {
+    const parts = (d: any, n: number) => Array.from({ length: n }, (_, i) => ({ ...structuredClone(find(d, "user")), id: `n-${i}` }));
+    const tooMany = (change: (d: any) => void) => errorsFor(change).some((e) => /at most/.test(e.message));
+    expect(tooMany((d) => { d.children = parts(d, 30); })).toBe(false);
+    expect(tooMany((d) => { d.children = parts(d, 31); })).toBe(true);
+    expect(tooMany((d) => { find(d, "voice-pipeline").children = parts(d, 9); })).toBe(false);
+    expect(tooMany((d) => { find(d, "voice-pipeline").children = parts(d, 10); })).toBe(true);
   });
   it("rejects an unknown field", () => {
     expect(errorsFor((d) => { d.children[0].x = 1; }).length).toBeGreaterThan(0);

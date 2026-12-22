@@ -1,71 +1,83 @@
-import type { FlowNode, Vulnerability } from "@flowlens/schema";
-import { Icon } from "../icons";
+import { useEffect, useRef, useState } from "react";
+import type { FlowEdge, FlowNode, Vulnerability } from "@flowlens/schema";
+import { Mark } from "../icons";
+import { count } from "../map/text";
 import { canDrill } from "../scope";
 import { CONFIDENCE } from "../vulns/confidence";
+import { FileList, Fold } from "./Fold";
+import { copyText, questionFor } from "./question";
 
 const KIND_LABEL: Record<FlowNode["kind"], string> = {
   actor: "Outside the code", system: "System", feature: "Feature", step: "Step", module: "File",
 };
 
-const FIELDS = [
-  ["summary", "What it does"],
-  ["dataIn", "What comes in"],
-  ["rule", "The rule or handoff"],
-  ["dataOut", "What comes out"],
-  ["onFailure", "If it fails"],
-] as const;
-
-export function Inspector({ node, findings, findingsInside, onShowFindings, onClose, onDrill }: {
-  node: FlowNode; findings: Vulnerability[]; findingsInside: number; onShowFindings: () => void; onClose: () => void; onDrill: () => void;
+export function Inspector({ node, siblings, edges, findings, findingsInside, onShowFindings, onClose, onDrill }: {
+  node: FlowNode; siblings: FlowNode[]; edges: FlowEdge[]; findings: Vulnerability[]; findingsInside: number;
+  onShowFindings: (id?: string) => void; onClose: () => void;
+  /** Left out when you are already inside this part. */
+  onDrill?: () => void;
 }) {
+  const inside = node.kind !== "module" && node.kind !== "actor" ? node.children ?? [] : [];
+  /** Who is on the other end of the lines, shown quietly beside the row. */
+  const others = (way: "from" | "to") => {
+    const ids = new Set(edges.filter((e) => e[way === "from" ? "to" : "from"] === node.id).map((e) => e[way]));
+    const names = siblings.filter((n) => ids.has(n.id)).map((n) => n.label);
+    return names.length ? `${way} ${names.length > 1 ? count(names.length, "part") : names[0]}` : undefined;
+  };
+  const { summary, dataIn, rule, dataOut, onFailure } = node.inspector;
+
   return (
-    <aside aria-label={`About ${node.label}`} className="glass flex h-full w-[340px] shrink-0 flex-col border-y-0 border-r-0">
-      <div className="flex items-start gap-3 border-b border-[var(--neon-faint)] p-4">
-        <div className="neon-text mt-0.5"><Icon name={node.icon} className="h-7 w-7" /></div>
-        <div className="min-w-0 flex-1">
-          <h2 className="break-words text-base font-semibold tracking-wide text-[var(--ink)]">{node.label}</h2>
-          <div className="label-caps">{KIND_LABEL[node.kind]}</div>
+    <aside className="card" aria-label={`About ${node.label}`}>
+      <header>
+        <div>
+          <h2>{node.label}</h2>
+          <p>{KIND_LABEL[node.kind]}{inside.length ? `, ${count(inside.length, "part")} inside` : ""}</p>
         </div>
-        <button onClick={onClose} aria-label="Close" className="rounded p-1 text-[var(--ink-muted)] hover:bg-[var(--neon-faint)] hover:text-[var(--neon)]">✕</button>
+        <button className="close" onClick={onClose} aria-label="Close"><Mark name="close" /></button>
+      </header>
+      <p className="summary">{summary}</p>
+      <div className="folds">
+        <Fold group="about" title="What comes in" side={others("from")}><p>{dataIn}</p></Fold>
+        <Fold group="about" title="How it decides"><p>{rule}</p></Fold>
+        <Fold group="about" title="What comes out" side={others("to")}><p>{dataOut}</p></Fold>
+        <Fold group="about" title="If it fails"><p>{onFailure}</p></Fold>
+        {node.kind === "module" && <Fold group="about" title="Where to find it" side={count(node.files.length, "file")}><FileList files={node.files} /></Fold>}
       </div>
-
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-        {FIELDS.map(([key, title]) => (
-          <section key={key}>
-            <h3 className="label-caps mb-1" style={{ color: key === "onFailure" ? "var(--danger)" : "var(--neon)" }}>{title}</h3>
-            <p className="text-sm leading-relaxed text-[var(--ink)]">{node.inspector[key]}</p>
-          </section>
-        ))}
-        {(findings.length > 0 || findingsInside > 0) && (
-          <section aria-label="Security findings">
-            <h3 className="label-caps mb-1" style={{ color: "var(--danger)" }}>Security findings</h3>
-            <ul className="space-y-1 text-sm leading-relaxed text-[var(--ink)]">
-              {findings.map((v) => (
-                <li key={v.id}>{v.title} <span style={{ color: CONFIDENCE[v.confidence].color }}>({CONFIDENCE[v.confidence].label})</span></li>
-              ))}
-              {findingsInside > 0 && <li>{findingsInside} {findings.length ? "more " : ""}inside this part</li>}
-            </ul>
-            <button onClick={onShowFindings} className="btn-neon mt-2 rounded-lg px-3 py-1.5 text-xs uppercase tracking-widest">See details</button>
-          </section>
-        )}
-        {node.kind === "module" && (
-          <section>
-            <h3 className="label-caps mb-1" style={{ color: "var(--neon)" }}>Where to find it</h3>
-            <ul className="space-y-1">
-              {node.files.map((f) => <li key={f}><code className="break-all rounded border border-[var(--neon-faint)] bg-black/40 px-1.5 py-0.5 text-xs text-[var(--neon)]">{f}</code></li>)}
-            </ul>
-            <p className="mt-2 text-xs text-[var(--ink-muted)]">Open it in your editor to read the code.</p>
-          </section>
-        )}
-      </div>
-
-      {canDrill(node) && (
-        <div className="border-t border-[var(--neon-faint)] p-4">
-          <button onClick={onDrill} className="btn-neon w-full rounded-lg px-3 py-2 text-sm font-medium uppercase tracking-widest">
-            Zoom in to see inside
-          </button>
-        </div>
+      {(findings.length > 0 || findingsInside > 0) && (
+        <section aria-label="Security findings">
+          {findings.map((v) => (
+            <button key={v.id} className="finding" onClick={() => onShowFindings(v.id)}>
+              <i /><span>{v.title} <em>({CONFIDENCE[v.confidence].label})</em></span><Mark name="next" size={16} />
+            </button>
+          ))}
+          {findingsInside > 0 && (
+            <button className="finding" onClick={() => onShowFindings()}>
+              <i /><span>{count(findingsInside, "security finding")} {findings.length ? "deeper " : ""}inside this part</span><Mark name="next" size={16} />
+            </button>
+          )}
+        </section>
       )}
+      <Ask node={node}>{onDrill && canDrill(node) && <button className="primary" onClick={onDrill}>Go inside</button>}</Ask>
     </aside>
+  );
+}
+
+/** Copies a ready question, and shows it so the reader knows what they are pasting. */
+function Ask({ node, children }: { node: FlowNode; children: React.ReactNode }) {
+  const [asked, setAsked] = useState<{ copied: boolean } | null>(null), out = useRef<HTMLDivElement>(null);
+  const question = questionFor(node);
+  useEffect(() => { if (asked) out.current?.scrollIntoView({ block: "nearest" }); }, [asked]);
+  return (
+    <>
+      <div className="actions">
+        {children}
+        <button className="secondary" onClick={async () => setAsked({ copied: await copyText(question) })}>
+          <Mark name={asked?.copied ? "tick" : "copy"} />{asked?.copied ? "Copied" : "Ask Claude about this"}
+        </button>
+      </div>
+      <div className="asked" role="status" ref={out}>
+        {asked && <><p>{asked.copied ? "Paste this into Claude Code:" : "Select this and copy it into Claude Code:"}</p><blockquote>{question}</blockquote></>}
+      </div>
+    </>
   );
 }

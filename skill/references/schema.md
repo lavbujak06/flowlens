@@ -12,7 +12,7 @@ All objects are strict: unknown keys are errors. Run `npx flowlens validate flow
 | `scope` | `"project"` or `"feature"` |
 | `generatedAt` | ISO date, e.g. `2026-11-30` |
 | `project` | `{ name, stack: string[] }` |
-| `children` | 2 to 9 nodes |
+| `children` | 2 to 9 nodes; up to 30 for a large project with that many separate parts |
 | `edges` | edges between the top-level nodes, at least one; every node must be connected to another |
 | `quiz` | 2 to 5 questions about the top level |
 | `vulnerabilities` | array, may be empty |

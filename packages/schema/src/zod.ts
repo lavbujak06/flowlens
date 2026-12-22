@@ -70,7 +70,8 @@ export const FlowDocumentSchema: z.ZodType<FlowDocument> = z.object({
   scope: z.enum(["project", "feature"]),
   generatedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}/, "must be an ISO date"),
   project: z.object({ name: text(80), stack: z.array(z.string()) }).strict(),
-  children: z.array(NodeSchema).min(2).max(9),
+  // The viewer folds small parts away on a big top level, so it can hold more than the levels below it.
+  children: z.array(NodeSchema).min(2).max(30),
   edges: z.array(EdgeSchema),
   quiz: z.array(QuizQuestionSchema).min(2).max(5),
   vulnerabilities: z.array(VulnerabilitySchema),

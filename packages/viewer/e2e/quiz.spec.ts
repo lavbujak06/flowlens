@@ -33,7 +33,7 @@ test("an unchanged question keeps its answer when the map is remade another day"
   const app = await open(myMap());
   await answerFirstQuestion(page, app.url);
   app.write(myMap((d) => { d.generatedAt = "2030-01-01"; d.title = "Remade"; }));
-  await expect(quiz(page)).toContainText("Remade");
+  await expect(page).toHaveTitle(/Remade/);
   await expect(verdict(page)).toContainText("Correct");
 });
 
@@ -53,10 +53,10 @@ test("options are mixed, so the file's order does not give the answer away, and 
   const order = async () => {
     const positions: number[] = [];
     for (let n = 1; n <= 5; n++) {
-      await quiz(page).getByRole("button", { name: `Question ${n}` }).click();
       await expect(quiz(page)).toContainText(`(${n})`);
-      const texts = await quiz(page).locator("button.glass").allInnerTexts();
+      const texts = await quiz(page).locator(".options button").allInnerTexts();
       positions.push(texts.findIndex((t) => t.includes("To the voice pipeline")));
+      if (n < 5) await quiz(page).getByRole("button", { name: "Next" }).click();
     }
     return positions;
   };

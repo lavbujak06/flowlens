@@ -1,54 +1,45 @@
+import { useEffect } from "react";
 import type { Vulnerability, Severity } from "@flowlens/schema";
+import { FileList, Fold } from "../inspector/Fold";
+import { count } from "../map/text";
 import { CONFIDENCE } from "./confidence";
 
 const ORDER: Severity[] = ["critical", "high", "medium", "low"];
-const COLOR: Record<Severity, string> = {
-  critical: "#ff3b5c", high: "var(--danger)", medium: "#ffc233", low: "var(--neon)",
-};
+const NAME: Record<Severity, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 
-const SECTIONS = [
-  ["whatIsWrong", "What is wrong"],
-  ["whyDangerous", "Why it is dangerous"],
-  ["howToFix", "How to fix it"],
-] as const;
-
-export function VulnerabilitiesTab({ vulns, nodeLabel, onShow }: {
-  vulns: Vulnerability[]; nodeLabel: (id: string) => string; onShow: (v: Vulnerability) => void;
+export function VulnerabilitiesTab({ vulns, focusId, nodeLabel, onShow }: {
+  vulns: Vulnerability[]; focusId: string | null; nodeLabel: (id: string) => string; onShow: (v: Vulnerability) => void;
 }) {
+  useEffect(() => { if (focusId) document.getElementById(`finding-${focusId}`)?.scrollIntoView({ block: "center" }); }, [focusId]);
+
   if (vulns.length === 0)
     return (
-      <div className="p-10 text-center">
-        <div className="neon-text text-lg font-semibold">No real issues found in this map</div>
-        <p className="mx-auto mt-2 max-w-md text-sm text-[var(--ink-muted)]">
-          Only problems that could actually be exploited are listed here, so an empty list is a good sign. It does not mean the rest of the code was checked.
-        </p>
+      <div className="page">
+        <h1>No real issues found</h1>
+        <p className="lead">Only problems that could actually be exploited are listed here, so an empty list is a good sign. It does not mean the rest of the code was checked.</p>
       </div>
     );
 
   const sorted = [...vulns].sort((a, b) => ORDER.indexOf(a.severity) - ORDER.indexOf(b.severity));
+  const sure = vulns.filter((v) => v.confidence === "high").length, unsure = vulns.length - sure;
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-6">
+    <div className="page">
+      <h1>Security findings</h1>
+      <p className="lead">
+        {count(vulns.length, "problem")} that someone could use against this project. {[sure && `${sure} confirmed`, unsure && `${unsure} still ${unsure === 1 ? "needs" : "need"} checking`].filter(Boolean).join(", ")}.
+      </p>
       {sorted.map((v) => (
-        <article key={v.id} className="glass rounded-xl p-5" style={{ borderColor: COLOR[v.severity] }}>
-          <div className="mb-3 flex flex-wrap items-center gap-3">
-            <span className="label-caps rounded border px-2 py-0.5" style={{ color: COLOR[v.severity], borderColor: COLOR[v.severity] }}>{v.severity}</span>
-            <span className="label-caps rounded border px-2 py-0.5" title={CONFIDENCE[v.confidence].hint} style={{ color: CONFIDENCE[v.confidence].color, borderColor: CONFIDENCE[v.confidence].color }}>{CONFIDENCE[v.confidence].label}</span>
-            <h2 className="min-w-0 flex-1 text-base font-semibold tracking-wide text-[var(--ink)]">{v.title}</h2>
+        <article key={v.id} id={`finding-${v.id}`} className="card" data-severity={v.severity}>
+          <p className="severity"><i />{NAME[v.severity]} severity<span>{CONFIDENCE[v.confidence].label}</span></p>
+          <h2>{v.title}</h2>
+          <p className="summary">{v.whatIsWrong}</p>
+          <div className="folds">
+            <Fold group={v.id} title="Why it is dangerous"><p>{v.whyDangerous}</p></Fold>
+            <Fold group={v.id} title="How to fix it"><p>{v.howToFix}</p></Fold>
+            <Fold group={v.id} title="How sure this is" side={CONFIDENCE[v.confidence].label}><p>{CONFIDENCE[v.confidence].hint}</p></Fold>
+            {v.files.length > 0 && <Fold group={v.id} title="Where to find it" side={count(v.files.length, "file")}><FileList files={v.files} /></Fold>}
           </div>
-          <div className="space-y-3">
-            {SECTIONS.map(([key, title]) => (
-              <section key={key}>
-                <h3 className="label-caps mb-1" style={{ color: key === "howToFix" ? "var(--neon)" : COLOR[v.severity] }}>{title}</h3>
-                <p className="text-sm leading-relaxed text-[var(--ink)]">{v[key]}</p>
-              </section>
-            ))}
-          </div>
-          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-[var(--neon-faint)] pt-3">
-            <button onClick={() => onShow(v)} className="btn-neon rounded-lg px-3 py-1.5 text-xs uppercase tracking-widest">
-              Show on diagram: {nodeLabel(v.nodeId)}
-            </button>
-            {v.files.map((f) => <code key={f} className="break-all rounded border border-[var(--neon-faint)] bg-black/40 px-1.5 py-0.5 text-xs text-[var(--neon)]">{f}</code>)}
-          </div>
+          <div className="actions"><button className="primary" onClick={() => onShow(v)}>Show on the map</button><span className="where-note">in {nodeLabel(v.nodeId)}</span></div>
         </article>
       ))}
     </div>
