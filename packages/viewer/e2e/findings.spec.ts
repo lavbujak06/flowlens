@@ -8,6 +8,17 @@ const twoFindings = () => myMap((d) => {
   ];
 });
 
+test("an empty list says whether anybody looked", async ({ page, open }) => {
+  const app = await open(myMap((d) => { d.vulnerabilities = []; delete d.securityChecked; }));
+  await page.goto(app.url);
+  await tab(page, /vulnerabilities/i).click();
+  await expect(page.getByRole("heading", { name: "Security has not been checked" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy /flowlens:security" })).toBeVisible();
+  app.write(myMap((d) => { d.vulnerabilities = []; d.securityChecked = "2026-12-22"; }));
+  await expect(page.getByRole("heading", { name: "No real issues found" })).toBeVisible();
+  await expect(page.getByText("Last checked on 22 December")).toBeVisible();
+});
+
 test("each finding says whether it is confirmed", async ({ page, open }) => {
   const app = await open(twoFindings());
   await page.goto(app.url);

@@ -22,6 +22,10 @@ interface Props {
   /** In the quiz: the parts a question was about, and whether it was answered right. */
   highlight: Record<string, "right" | "wrong">;
   panelOpen: boolean;
+  /** The parts a story comes past, while one is playing. */
+  story: string[] | null;
+  /** The level was reached with the keyboard, so carry on from there. */
+  takeFocus: boolean;
   arrival: Arrival;
   onOpen: (node: FlowNode) => void;
   onInfo: (id: string) => void;
@@ -38,7 +42,7 @@ export const MapCanvas = forwardRef<LensMap | null, Props>(function MapCanvas(pr
   const latest = useRef(props);
   latest.current = props;
 
-  const state: MapState = { selected: selectedId, marked: Object.keys(highlight), panelOpen };
+  const state: MapState = { selected: selectedId, marked: props.story ?? Object.keys(highlight), panelOpen, telling: !!props.story };
   const stateKey = JSON.stringify(state);
 
   useLayoutEffect(() => {
@@ -57,7 +61,17 @@ export const MapCanvas = forwardRef<LensMap | null, Props>(function MapCanvas(pr
   const peek = usePeek(box, map, nodes, edges);
   const big = nodes.length > FOLD_ABOVE;
 
+  useEffect(() => {
+    if (!props.takeFocus) return;
+    const timer = setTimeout(() => {
+      const from = arrival?.how === "out" ? arrival.from : layout.hub ?? nodes[0]!.id;
+      box.current?.querySelector<HTMLElement>(`.label[data-node="${from}"] .label-text`)?.focus();
+    }, 80);
+    return () => clearTimeout(timer);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- only when the level comes on screen
+
   const click = (e: React.MouseEvent) => {
+    if (props.story) return;
     const id = (e.target as Element).closest<HTMLElement | SVGElement>("[data-node]")?.dataset.node;
     if (!id) props.onClear();
     else if (isFold(id)) map.current?.unfold(id);
@@ -147,6 +161,7 @@ function Drawing({ nodes, edges, layout, selectedId, flagged, seen, old, highlig
           <g className="been" transform={`translate(${badge} ${badge}) scale(${size / 24})`}><circle r={6.5} /><path d="M-2.8 .2L-.8 2.2 2.9-2" /></g>
         </g>
       ))}
+      <g className="walker"><circle className="halo" r={13} /><circle r={6} /></g>
     </svg>
   );
 }
@@ -158,7 +173,7 @@ function usePeek(box: React.RefObject<HTMLDivElement>, map: React.RefObject<Lens
     const el = box.current!, ends = new AbortController(), on = { signal: ends.signal };
     const open = (id: string | null | undefined): boolean => {
       const m = map.current;
-      if (!id || !m) return false;
+      if (!id || !m || el.querySelector(".telling")) return false;
       const fold = isFold(id), node = nodes.find((n) => n.id === id);
       const members = fold ? m.members(id) : [];
       const inside = fold ? nodes.filter((n) => members.includes(n.id)) : node && canDrill(node) && "children" in node ? node.children! : [];

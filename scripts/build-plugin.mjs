@@ -9,7 +9,9 @@ rmSync(at("plugin/lib"), { recursive: true, force: true });
 mkdirSync(at("plugin/lib"), { recursive: true });
 copyFileSync(at("packages/cli/dist/index.js"), at("plugin/lib/flowlens.mjs"));
 cpSync(at("packages/viewer/dist"), at("plugin/lib/viewer"), { recursive: true });
-copyFileSync(at("examples/voice-notes.flow.json"), at("plugin/skills/map/references/example.flow.json"));
+// The map skill does not look for security problems, so its example has none to copy.
+const { vulnerabilities, securityChecked, ...example } = JSON.parse(readFileSync(at("examples/voice-notes.flow.json"), "utf8"));
+writeFileSync(at("plugin/skills/map/references/example.flow.json"), `${JSON.stringify(example, null, 2)}\n`);
 copyFileSync(at("LICENSE"), at("plugin/LICENSE"));
 
 // The bundles contain these packages, and their licences ask for the notice to travel with them.

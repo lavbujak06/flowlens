@@ -35,7 +35,7 @@ export const test = base.extend<{ open: (content: unknown) => Promise<Running> }
         renameSync(`${file}.tmp`, file);
       };
       write(content);
-      const cli = spawn(process.execPath, [repo("packages/cli/dist/index.js"), "open", file, "--no-open", "--port", "0"]);
+      const cli = spawn(process.execPath, [repo("packages/cli/dist/index.js"), "open", file, "--wait", "--no-open", "--port", "0"]);
       cleanups.push(() => cli.kill());
       const url = await new Promise<string>((ok, fail) => {
         let out = "";

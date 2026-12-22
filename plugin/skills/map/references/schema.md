@@ -15,7 +15,8 @@ All objects are strict: unknown keys are errors. Run `flowlens validate .flowlen
 | `children` | 2 to 9 nodes; up to 30 for a large project with that many separate parts |
 | `edges` | edges between the top-level nodes, at least one; every node must be connected to another |
 | `quiz` | 2 to 5 questions about the top level |
-| `vulnerabilities` | array, may be empty. `flowlens save` moves it to a private file |
+| `words` | optional, up to 40 of `{ word, means }` (word max 40, means max 200). See `writing.md` |
+| `stories` | optional, up to 4 of `{ id, name, steps }` (name max 48). `steps`: 3 to 10 of `{ at, say }` (`at` is a top-level node id, say max 140). See `writing.md` |
 | `notMapped` | optional, up to 30 of `{ name, reason }` (name max 120, reason max 200): real folders, apps or packages you chose not to trace. Required in practice for any project where you left code out |
 
 ## Node
@@ -34,15 +35,11 @@ Icons: `user`, `screen`, `api`, `service`, `ai-model`, `database`, `storage`, `a
 
 ## Edge
 
-`id`, `from`, `to` (both must be nodes in the same level), `label` (max 80), optional `order` (integer from 1; give every edge in a level an order, or none), `condition` (max 80, for branches), `style` (`"sync"` or `"async"`).
+`id`, `from`, `to` (both must be nodes in the same level), `label` (max 80), optional `order` (integer from 1; give every edge in a level an order, or none), `condition` (max 80, for branches), `style` (`"sync"` or `"async"`), `proof`: `{ file, text }`. `file` is a real path, and `text` (2 to 60 characters, one line) is a name that is in that file word for word.
 
 ## Quiz question
 
 `id`, `prompt`, `options` (3 to 4 of `{ id, text }`, ids unique, max 8 chars; no two options may say the same thing), `answerId` (one of the option ids), `explanation`, `focusNodeIds` (nodes in the same level).
-
-## Vulnerability
-
-`id`, `nodeId` (any node in the tree), `title` (max 120), `category` (`auth`, `access-control`, `injection`, `secrets`, `xss`, `data-exposure`, `crypto`, `config`, `dependency`, `business-logic`), `severity` (`low`, `medium`, `high`, `critical`), `confidence` (`medium` or `high`), `whatIsWrong`, `whyDangerous`, `howToFix` (max 600 each), `files: string[]`.
 
 ## No code in text
 

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import type { FlowDocument, FlowNode, Vulnerability } from "@flowlens/schema";
+import type { FlowDocument, FlowEdge, FlowNode, Vulnerability } from "@flowlens/schema";
 
 /** Saved with the code, so it can be pushed: the map, what it was made from, and a picture for GitHub. */
 export const MAP_DIR = "flowlens";
@@ -15,6 +15,7 @@ export const paths = (root: string) => ({
   settings: join(root, MAP_DIR, "settings.json"),
   findings: join(root, PRIVATE_DIR, "findings.json"),
   asked: join(root, PRIVATE_DIR, "asked.json"),
+  changes: join(root, PRIVATE_DIR, "changes.json"),
   ignore: join(root, PRIVATE_DIR, ".gitignore"),
 });
 
@@ -54,10 +55,18 @@ export interface Finding extends Vulnerability {
   seen?: Record<string, string>;
 }
 
-export function readFindings(root: string): Finding[] {
-  const saved = readJson(paths(root).findings) as { findings?: Finding[] } | undefined;
-  return Array.isArray(saved?.findings) ? saved.findings : [];
+export interface Security {
+  /** When the last security check finished. Left out when there has not been one. */
+  checked?: string;
+  findings: Finding[];
 }
+
+export function readSecurity(root: string): Security {
+  const saved = readJson(paths(root).findings) as Partial<Security> | undefined;
+  return { ...(typeof saved?.checked === "string" && { checked: saved.checked }), findings: Array.isArray(saved?.findings) ? saved.findings : [] };
+}
+
+export const readFindings = (root: string) => readSecurity(root).findings;
 
 export function allNodes(doc: Pick<FlowDocument, "children">): FlowNode[] {
   const out: FlowNode[] = [];
@@ -66,6 +75,12 @@ export function allNodes(doc: Pick<FlowDocument, "children">): FlowNode[] {
   return out;
 }
 
+/** Every arrow of the map, at every level. */
+export const allEdges = (doc: Pick<FlowDocument, "children" | "edges">): FlowEdge[] =>
+  [...doc.edges, ...allNodes(doc).flatMap((n) => (n.kind === "module" || n.kind === "actor" ? [] : n.edges ?? []))];
+
+export const today = () => new Date().toISOString().slice(0, 10);
+
 export const filesOf = (node: FlowNode): string[] => (node.kind === "actor" ? [] : node.files ?? []);
 
 /** The map as JSON, with the private findings added when it is the one saved in the repo. */
@@ -73,6 +88,6 @@ export function readMap(file: string): unknown {
   const map = JSON.parse(readFileSync(file, "utf8")) as FlowDocument;
   if (!isSavedMap(file) || !Array.isArray(map?.children)) return map;
   // A finding about a part that is gone has nowhere to go on the map.
-  const ids = new Set(allNodes(map).map((n) => n.id));
-  return { ...map, vulnerabilities: readFindings(projectRoot(file)).filter((f) => ids.has(f.nodeId)).map(({ seen: _, ...f }) => f) };
+  const ids = new Set(allNodes(map).map((n) => n.id)), { checked, findings } = readSecurity(projectRoot(file));
+  return { ...map, ...(checked && { securityChecked: checked }), vulnerabilities: findings.filter((f) => ids.has(f.nodeId)).map(({ seen: _, ...f }) => f) };
 }

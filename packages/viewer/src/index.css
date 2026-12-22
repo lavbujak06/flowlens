@@ -88,6 +88,15 @@ code + code { margin-top: 4px; }
 .fresh .card li .mark { color: var(--muted); }
 .fresh .card h3 { margin: 20px 0 8px; font-size: 14px; font-weight: 400; color: var(--muted); }
 .fresh .card > ul { margin-top: 12px; border-top: 1px solid var(--line); }
+.fresh > button > span { padding-left: 8px; border-left: 1px solid var(--line); color: var(--muted); line-height: 16px; }
+.fresh > button > .mark:first-child { color: var(--good); }
+.fresh .card li em { font-size: 14px; color: var(--muted); }
+.last ul { margin-top: 12px; border-top: 1px solid var(--line); }
+* + .last { margin-top: 24px; padding-top: 4px; border-top: 1px solid var(--line); }
+.last .plain-list { border: 0; }
+.fresh .card .plain-list li { padding: 8px 0; line-height: 20px; }
+.plain-list b { font-weight: 400; color: var(--muted); }
+.when { margin-top: 12px; font-size: 14px; color: var(--muted); }
 .old-note { display: flex; align-items: baseline; gap: 8px; margin-top: 16px; line-height: 20px; }
 .tabs { display: flex; flex: none; gap: 4px; padding: 4px; }
 .tabs button { min-height: 36px; padding: 0 12px; border-radius: 6px; font-weight: 500; color: var(--muted); white-space: nowrap; transition: background-color .15s, color .15s; }
@@ -183,10 +192,41 @@ code + code { margin-top: 4px; }
 .caption button:hover { text-decoration-color: currentColor; }
 .ticked { font-size: 14px; }
 .ticked button { min-height: 24px; margin-left: 8px; font-weight: 400; }
+.tell { position: relative; margin: 0 0 12px; }
+.caption .tell-open { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px 0 12px; border-radius: 10px; background: var(--panel); box-shadow: 0 0 0 1px var(--line); text-decoration: none; transition: background-color .15s; }
+.tell-open .mark { color: var(--accent); fill: currentColor; }
+.caption .tell-open:hover { background: var(--pick); }
+.menu { position: absolute; left: 0; bottom: 48px; width: min(304px, 100%); min-width: 280px; padding: 4px; border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); }
+.caption .menu button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 8px 12px; border-radius: 8px; line-height: 20px; text-decoration: none; }
+.menu button:hover, .menu button:focus-visible { background: var(--pick); }
+.menu em { flex: none; font-size: 14px; font-weight: 400; color: var(--muted); }
 .zoom { position: absolute; z-index: 3; right: 24px; bottom: 24px; display: flex; padding: 4px; border-radius: 10px; background: var(--panel); box-shadow: 0 0 0 1px var(--line); transition: right .32s var(--ease); }
 .zoom button { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); transition: background-color .15s, color .15s; }
 .zoom button:hover { color: var(--ink); background: var(--fill); }
 .open .zoom { right: 392px; }
+
+/* ---------- a story ---------- */
+.walker { opacity: 0; pointer-events: none; }
+.telling .walker { opacity: 1; }
+.walker circle { fill: var(--accent); }
+.walker .halo { fill-opacity: .2; }
+.telling + .labels .line b { display: none; }
+.telling .run { opacity: 0; }
+.telling .part { cursor: inherit; }
+.telling .now .face { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+.telling .hub.now .face { fill: var(--ink); }
+.tale { position: absolute; z-index: 5; left: 24px; bottom: 24px; width: 328px; padding: 8px 8px 8px 16px; border-radius: 14px; background: var(--panel); box-shadow: var(--shadow); animation: rise .32s var(--ease); }
+.tale header { display: flex; align-items: center; justify-content: space-between; font-size: 14px; color: var(--muted); }
+.tale button { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 8px; transition: background-color .15s; }
+.tale button:hover:not(:disabled) { background: var(--fill); }
+.tale button:disabled { opacity: .3; }
+.line-now { min-height: 98px; padding-right: 8px; }
+.line-now b { font-size: 18px; font-weight: 500; line-height: 28px; }
+.line-now p { line-height: 22px; text-wrap: pretty; }
+.tale footer { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
+.bar { flex: 1; display: flex; gap: 4px; margin-right: 12px; }
+.bar i { flex: 1; height: 3px; border-radius: 2px; background: var(--line); transition: background-color .2s; }
+.bar [data-on] { background: var(--accent); }
 
 /* ---------- peek ---------- */
 .peek { position: absolute; z-index: 4; pointer-events: none; animation: peek .2s var(--ease); }
@@ -224,6 +264,18 @@ details::details-content { height: 0; opacity: 0; overflow: clip; transition: he
 details[open]::details-content { height: auto; opacity: 1; }
 details > div { padding: 0 24px 16px 0; line-height: 23px; }
 
+.word { text-decoration: underline dotted var(--muted); text-underline-offset: 4px; }
+.word:hover, .word[aria-expanded=true] { color: var(--accent); text-decoration-color: currentColor; }
+.meaning p { margin: 8px 0; padding: 8px 12px; border-radius: 8px; font-size: 15px; line-height: 21px; background: var(--accent-soft); }
+.meaning b { display: block; font-weight: 500; }
+.summary:has(+ .meaning > p) { margin-bottom: 0; }
+.summary + .meaning > p { margin: 12px 0 20px; }
+.was { margin: 0; }
+.was + .was { margin-top: 16px; }
+.was dt { font-weight: 500; }
+.was dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.was dd span { display: block; font-size: 14px; color: var(--muted); }
+
 .finding { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 0; border-bottom: 1px solid var(--line); font-weight: 500; line-height: 20px; }
 .finding span { flex: 1; }
 .finding em { font-weight: 400; color: var(--muted); }
@@ -242,6 +294,9 @@ details > div { padding: 0 24px 16px 0; line-height: 23px; }
 
 /* ---------- quiz ---------- */
 .count { display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 14px; color: var(--muted); }
+.about-change { align-items: center; margin-bottom: 4px; }
+.about-change b { font-weight: 500; color: var(--accent); }
+.about-change button { min-height: 32px; text-decoration: underline; text-underline-offset: 4px; }
 .quiz h2 { margin-bottom: 16px; font-size: 20px; line-height: 26px; text-wrap: pretty; }
 .options { border-top: 1px solid var(--line); }
 .options button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 12px 0; border-bottom: 1px solid var(--line); line-height: 20px; transition: color .15s; }
@@ -280,11 +335,17 @@ details > div { padding: 0 24px 16px 0; line-height: 23px; }
 /* ---------- small and touch screens. 820px matches lensMap.ts ---------- */
 @media (max-width: 820px) {
   .top { flex-wrap: wrap; padding: 12px 16px; }
-  .where { min-height: 40px; }
+  .where { width: 100%; min-height: 44px; padding: 4px 12px; justify-content: space-between; }
   .fresh { margin-left: 0; padding-left: 0; border: 0; }
-  .fresh .card { position: fixed; top: 84px; left: 8px; right: 8px; width: auto; }
+  .fresh > button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* The path gets a line of its own, and only once there is a way back. */
+  .crumbs { order: 1; width: 100%; }
+  .crumbs:not(:has(button)) { display: none; }
+  .fresh .card { position: fixed; top: 64px; left: 8px; right: 8px; width: auto; }
   .tabs { max-width: 100%; overflow-x: auto; }
   .side { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 48%; }
+  .tale { left: 8px; right: 8px; bottom: 8px; width: auto; }
+  .line-now { min-height: 76px; }
   .caption { left: 16px; right: 16px; bottom: 16px; max-width: none; }
   .open .caption, .zoom { display: none; }
   .label-text { font-size: 14px; }

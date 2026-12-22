@@ -1,6 +1,6 @@
 # Security findings: hunt, then verify
 
-Two different jobs. The hunter is generous and writes down every lead. The checker (a fresh reader, see `verifier.md`) is skeptical and tries to kill each lead. Nothing reaches `flow.json` until a checker has looked at it. A single pass is never complete: the first read always misses things, and the same reader who found a problem is the worst judge of it.
+Two different jobs. The hunter is generous and writes down every lead. The checker (a fresh reader, see `verifier.md`) is skeptical and tries to kill each lead. Nothing is saved until a checker has looked at it. A single pass is never complete: the first read always misses things, and the same reader who found a problem is the worst judge of it.
 
 ## What counts, and what does not
 
@@ -26,9 +26,9 @@ Severity is never higher than the damage you can describe. If you cannot state t
 - **medium**: a real violation with limited reach or an uncommon precondition: a specific field leaks, one user can affect only their own session, needs a rare setup.
 - **low**: exposes non-secret internals (versions, paths) or weakens a protection without defeating it.
 
-## Phase B: hunt
+## Hunt
 
-Work from `.flowlens/context.md`, then go back to the code.
+Work from `.flowlens/entry-points.md`, then go back to the code.
 
 1. **Every entry point.** Use Grep to list each route, handler, webhook, scheduled job and command. Compare siblings: an entry point that checks less than its neighbours (caller identity, ownership of the thing touched) is a lead.
 2. **Follow input to sinks.** For each place user input enters (query, body, headers, uploads, URL parts, stored data later displayed), follow it to where it is used: a database query, a shell or file call, `eval` or dynamic code, XML or other parsers, an outgoing web request, a page being rendered. Note every step that cleans or checks it.
@@ -39,7 +39,7 @@ Work from `.flowlens/context.md`, then go back to the code.
 
 Write `.flowlens/candidates.json`: an array of objects with `id` (short kebab-case), `title`, `files` (real paths), `nodeId` (the flow node it belongs to), `claim` (what you think is wrong, the path from input to damage, in plain words), `severity` (your guess, using the anchors) and `where` (file and line or function). Include doubtful leads; the checker will decide.
 
-## Phase C: verify each candidate separately
+## Verify each candidate separately
 
 For every candidate, start a fresh subagent (the Agent tool) with the prompt in `verifier.md`, giving it only the candidate, the project folder and the policy above. Do not give it your reasoning or tell it you believe the claim. Run up to 5 at a time. To save cost, candidates you rate `low` may be checked together, up to 4 per subagent, with the verifier prompt asking for one JSON object per candidate in a list; `medium` and above always get their own subagent. Each returns one of:
 
@@ -53,4 +53,15 @@ Use the checker's corrected severity if it differs from yours. If the checker's 
 
 ## Writing the final entries
 
-For each surviving candidate write one entry in `vulnerabilities`: `title`, `category`, `severity`, `confidence`, `files`, `nodeId`, then `whatIsWrong`, `whyDangerous` (the concrete damage), and `howToFix`, in the reader's terms. Order by severity, worst first.
+Write `.flowlens/list.json`: a list with one entry for each surviving candidate, or an empty list. Each has `title`, `category`, `severity`, `confidence`, `files`, `nodeId`, then `whatIsWrong`, `whyDangerous` (the concrete damage), and `howToFix`, in the reader's terms. Order by severity, worst first.
+
+| field | rule |
+|---|---|
+| `id` | kebab-case, not used elsewhere on the map |
+| `nodeId` | any part of the map |
+| `title` | max 120 |
+| `category` | `auth`, `access-control`, `injection`, `secrets`, `xss`, `data-exposure`, `crypto`, `config`, `dependency`, `business-logic` |
+| `severity` | `low`, `medium`, `high`, `critical` |
+| `confidence` | `medium` or `high` |
+| `whatIsWrong`, `whyDangerous`, `howToFix` | max 600 each, plain words, no source code |
+| `files` | real paths |

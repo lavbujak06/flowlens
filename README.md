@@ -28,17 +28,30 @@ Install it on your own computer, because the map opens in your browser there.
 ## Make your first map
 
 1. Open your project in Claude Code.
-2. Type `/flowlens:map`, or ask "map how this project works". You can also ask about one thing, such as "map how login works".
+2. Type `/flowlens:map`, or ask "map how this project works".
 3. Claude reads the code, saves the map in a `flowlens` folder in your project and opens it in your browser.
 
 To see the map again later, ask Claude to "open my flowlens map".
+
+There are four commands. You can also ask in your own words.
+
+| Type | What it does | How much of your Claude usage |
+|---|---|---|
+| `/flowlens:quick how does login work?` | A small map that answers one question | Little |
+| `/flowlens:map` | A map of the whole project | More, and it grows with the project |
+| `/flowlens:security` | Looks for security problems and shows them on the map. Only runs when you ask | Most |
+| `/flowlens:update` | Rewrites the parts whose code changed | Little |
 
 In the map:
 
 - Click a part, or scroll in on it, to see how it works inside.
 - Click the small **i** on a part to read about it.
 - Hold the space bar over a part for a quick look.
-- Use the tabs for possible security problems, the parts that were not mapped and the quiz.
+- Click **Play a story** to follow one thing through the app, such as someone signing up.
+- Click a word with a dotted line to read what it means.
+- Use the tabs for the quiz, possible security problems and the parts that were not mapped.
+
+The browser's Back button works. With the keyboard, use Tab and the arrow keys to move, Enter to go inside and Escape to go back.
 
 ## Keep it up to date
 
@@ -57,11 +70,11 @@ After each reply, flowlens checks whether the code behind the map changed. The c
 
 To choose when this happens, ask Claude to "update my flowlens map only when I commit" or to "stop updating my flowlens map by itself". You can always type `/flowlens:update`.
 
-The top of the map says "Up to date" or, for example, "3 parts out of date". flowlens never commits or pushes anything itself.
+The top of the map says "Up to date" or, for example, "3 parts out of date". After an update, click it to see what your last change did to the map, with the old and the new text, and to take a short quiz about it. flowlens never commits or pushes anything itself.
 
 ## How far to trust it
 
-The map is as good as Claude's reading of your code, and it can be wrong. The security list is a set of leads to check, not an audit. An empty list means none were found, not that there are none.
+The map is as good as Claude's reading of your code, and it can be wrong. Every arrow names a place in the code, and flowlens checks that it is really there. The sentences cannot be checked that way. The security list is a set of leads to check, not an audit. An empty list means none were found, not that there are none.
 
 ## Privacy
 
@@ -90,9 +103,9 @@ npm run dev -w @flowlens/viewer        # viewer on the bundled example
 claude --plugin-dir ./plugin           # try the plugin from this folder without installing it
 ```
 
-- `plugin/` is what people install: the skill, the `flowlens` command and the built viewer. `plugin/lib` is built, so do not edit it by hand. Run `npm run build` and commit the result.
+- `plugin/` is what people install: the skills, the `flowlens` command and the built viewer. `plugin/lib` is built, so do not edit it by hand. Run `npm run build` and commit the result.
 - `packages/schema` holds the map format and its checks, `packages/viewer` the React app and `packages/cli` the `flowlens` command.
-- `eval/` runs the skill on test projects and scores it.
+- `eval/` runs the skills on test projects and scores them. `node eval/accuracy.mjs <project>` compares any map with its code.
 
 To release, raise `version` in `packages/cli/package.json`, run `npm install` and `npm run build`, and commit. People only get an update when the version changes.
 
@@ -104,7 +117,7 @@ node packages/cli/dist/index.js open path/to/map.json         # show it; the pag
 node packages/cli/dist/index.js help                          # everything else
 ```
 
-`open` takes `--port <n>` (default 4173; a free port is used if it is busy) and `--no-open` (print the address only).
+`open` takes `--port <n>` (default 4173; the next free one is used if it is busy), `--no-open` (print the address only) and `--wait` (stay in this terminal instead of running in the background). `stop` stops it again.
 
 ## Licence
 

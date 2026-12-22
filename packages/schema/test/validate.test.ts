@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { validateFlow, looksLikeCode, mightBeCode } from "../src/index.js";
+import { validateFlow, looksLikeCode, mightBeCode, wordFinder } from "../src/index.js";
 
 const load = () =>
   JSON.parse(readFileSync(fileURLToPath(new URL("../../../examples/voice-notes.flow.json", import.meta.url)), "utf8"));
@@ -159,12 +159,12 @@ describe("weak maps", () => {
     expect(e.map((i) => i.path)).toEqual(["$.edges"]);
   });
   it("rejects a node nothing is connected to", () => {
-    const e = errorsFor((d) => { const id = d.children[0].id; d.edges = d.edges.filter((x: any) => x.from !== id && x.to !== id); });
+    const e = errorsFor((d) => { d.stories = []; const id = d.children[0].id; d.edges = d.edges.filter((x: any) => x.from !== id && x.to !== id); });
     expect(e).toHaveLength(1);
     expect(e[0]!.message).toContain("not connected");
   });
   it("does not count an edge from a node to itself as a connection", () => {
-    const e = errorsFor((d) => { const id = d.children[0].id; d.edges.forEach((x: any) => { if (x.from === id) x.to = id; }); });
+    const e = errorsFor((d) => { d.stories = []; const id = d.children[0].id; d.edges.forEach((x: any) => { if (x.from === id) x.to = id; }); });
     expect(e.some((i) => i.message.includes("not connected"))).toBe(true);
   });
   it("rejects options that say the same thing", () => {
@@ -224,5 +224,35 @@ describe("a quiz that gives itself away", () => {
     const d = load();
     questions(d).forEach((q) => { q.options.sort((a: any) => (a.id === q.answerId ? -1 : 1)); });
     expect(validateFlow(d).issues).toEqual([]);
+  });
+});
+
+describe("proofs, words and stories", () => {
+  const issuesFor = (change: (d: any) => void) => { const d = load(); change(d); return validateFlow(d).issues; };
+  it("has nothing to say about the example", () => { expect(validateFlow(load()).issues).toEqual([]); });
+  it("lists the arrows without a proof in one warning", () => {
+    const w = issuesFor((d) => { delete d.edges[0].proof; delete d.edges[1].proof; });
+    expect(w).toEqual([expect.objectContaining({ level: "warning", message: expect.stringContaining("2 of 15 arrows have no proof (e-user-web, e-web-auth)") })]);
+  });
+  it("wants a proof to be a short name on one line", () => {
+    for (const text of ["x".repeat(61), "a\nb", "a"]) expect(errorsFor((d) => { d.edges[0].proof.text = text; })).toHaveLength(1);
+  });
+  it("warns about hard words nobody explained, also in the plural", () => {
+    const w = issuesFor((d) => { d.children[0].inspector.rule = "Uses two webhooks and a Hashed token to get in."; });
+    expect(w.map((i) => i.message)).toEqual([expect.stringContaining("may not know: hashed, token, webhook.")]);
+  });
+  it("takes the longest word, and never half of one", () => {
+    const found = [..."Two session cookies, a session, obsession".matchAll(wordFinder(["session", "session cookie"])!)].map((m) => m[1]);
+    expect(found).toEqual(["session cookie", "session"]);
+    expect(wordFinder([])).toBeNull();
+    expect(wordFinder(["C++ (old)"])!.test("in C++ (old) code")).toBe(true);
+  });
+  it("keeps stories on the arrows", () => {
+    expect(errorsFor((d) => { d.stories[0].steps[1].at = "auth"; }).map((e) => e.path)).toEqual(["$.stories[0].steps[1].at", "$.stories[0].steps[2].at"]);
+    expect(errorsFor((d) => { d.stories[0].steps[1].at = "ghost"; })[0]!.message).toContain("not a top-level part");
+    expect(errorsFor((d) => { d.stories[0].steps[2].at = "web-app"; })[0]!.message).toContain("already at");
+  });
+  it("can go back to an earlier part and on from there", () => {
+    expect(errorsFor((d) => { d.stories[1].steps.push({ at: "voice-pipeline", say: "Another recording comes in." }); })).toEqual([]);
   });
 });

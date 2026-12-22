@@ -31,7 +31,7 @@ function committedOnly(root: string, s: Status): Status {
     const top = execFileSync("git", ["rev-parse", "--show-prefix"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     dirty = new Set(execFileSync("git", ["status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "."], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] })
       .split("\0").filter(Boolean).map((l) => l.slice(3)).map((p) => (p.startsWith(top) ? p.slice(top.length) : p)));
-  } catch { return { parts: [], newFiles: [], findings: [] }; }
+  } catch { return { parts: [], newFiles: [], findings: [], arrows: [] }; }
   const inFolder = (f: string) => dirty.has(f) || [...dirty].some((d) => d.startsWith(`${f}/`));
   return { ...s, parts: s.parts.filter((p) => ![...p.changed, ...p.gone].some(inFolder)), newFiles: s.newFiles.filter((f) => !dirty.has(f)) };
 }

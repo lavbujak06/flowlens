@@ -14,6 +14,82 @@
       "OpenAI Whisper"
     ]
   },
+  "words": [
+    {
+      "word": "API key",
+      "means": "A secret password that a program uses to prove who it is to another service."
+    },
+    {
+      "word": "audio buffer",
+      "means": "The recording, held in memory while the program works on it."
+    },
+    {
+      "word": "endpoint",
+      "means": "An address on the server that other code can send a request to."
+    },
+    {
+      "word": "Postgres",
+      "means": "A widely used database: a program that stores information in tables."
+    },
+    {
+      "word": "session",
+      "means": "The time between signing in and signing out, while the app remembers who you are."
+    },
+    {
+      "word": "session cookie",
+      "means": "A small note the browser keeps and shows on every visit, so you do not have to sign in again."
+    },
+    {
+      "word": "transcript",
+      "means": "The words from a recording, written down as text."
+    }
+  ],
+  "stories": [
+    {
+      "id": "story-record",
+      "name": "Someone records a note",
+      "steps": [
+        {
+          "at": "user",
+          "say": "Taps Record, talks for a minute, then taps Stop."
+        },
+        {
+          "at": "web-app",
+          "say": "Collects the sound from the microphone and sends it off."
+        },
+        {
+          "at": "voice-pipeline",
+          "say": "The recording is under 25 MB, so it gets turned into text."
+        },
+        {
+          "at": "notes-db",
+          "say": "Keeps the text, along with who it belongs to."
+        }
+      ]
+    },
+    {
+      "id": "story-return",
+      "name": "Someone comes back later",
+      "steps": [
+        {
+          "at": "user",
+          "say": "Opens the app the next morning."
+        },
+        {
+          "at": "web-app",
+          "say": "Asks who this is before it shows anything."
+        },
+        {
+          "at": "auth",
+          "say": "Recognises the browser from yesterday, so there is no need to sign in."
+        },
+        {
+          "at": "notes-db",
+          "say": "Hands over this person's notes, and nobody else's."
+        }
+      ]
+    }
+  ],
   "children": [
     {
       "id": "user",
@@ -186,42 +262,66 @@
               "from": "audio-route",
               "to": "whisper-service",
               "label": "audio buffer",
-              "order": 1
+              "order": 1,
+              "proof": {
+                "file": "src/app/api/audio/route.ts",
+                "text": "transcribe"
+              }
             },
             {
               "id": "e-whisper-openai",
               "from": "whisper-service",
               "to": "openai",
               "label": "audio + API key",
-              "order": 2
+              "order": 2,
+              "proof": {
+                "file": "src/services/whisperService.ts",
+                "text": "audio.transcriptions"
+              }
             },
             {
               "id": "e-openai-whisper",
               "from": "openai",
               "to": "whisper-service",
               "label": "transcript text",
-              "order": 3
+              "order": 3,
+              "proof": {
+                "file": "src/services/whisperService.ts",
+                "text": "transcript"
+              }
             },
             {
               "id": "e-whisper-route",
               "from": "whisper-service",
               "to": "audio-route",
               "label": "transcript string",
-              "order": 4
+              "order": 4,
+              "proof": {
+                "file": "src/app/api/audio/route.ts",
+                "text": "transcript"
+              }
             },
             {
               "id": "e-route-db",
               "from": "audio-route",
               "to": "db-client",
               "label": "userId + transcript",
-              "order": 5
+              "order": 5,
+              "proof": {
+                "file": "src/app/api/audio/route.ts",
+                "text": "insertNote"
+              }
             },
             {
               "id": "e-db-route",
               "from": "db-client",
               "to": "audio-route",
               "label": "new note id",
-              "order": 6
+              "order": 6,
+              "proof": {
+                "file": "src/lib/dbClient.ts",
+                "text": "insertNote"
+              }
             }
           ],
           "quiz": [
@@ -321,7 +421,11 @@
           "from": "record-screen",
           "to": "size-check",
           "label": "audio file (webm)",
-          "order": 1
+          "order": 1,
+          "proof": {
+            "file": "src/app/record/page.tsx",
+            "text": "checkSize"
+          }
         },
         {
           "id": "e-check-transcribe",
@@ -329,21 +433,33 @@
           "to": "transcribe-save",
           "label": "audio file",
           "condition": "if 25 MB or less",
-          "order": 2
+          "order": 2,
+          "proof": {
+            "file": "src/app/record/page.tsx",
+            "text": "/api/audio"
+          }
         },
         {
           "id": "e-check-record",
           "from": "size-check",
           "to": "record-screen",
           "label": "error message",
-          "condition": "if over 25 MB"
+          "condition": "if over 25 MB",
+          "proof": {
+            "file": "src/app/record/checkSize.ts",
+            "text": "Recording too long"
+          }
         },
         {
           "id": "e-transcribe-show",
           "from": "transcribe-save",
           "to": "show-note",
           "label": "new note id",
-          "order": 3
+          "order": 3,
+          "proof": {
+            "file": "src/app/notes/NoteList.tsx",
+            "text": "noteId"
+          }
         }
       ],
       "quiz": [
@@ -420,35 +536,55 @@
       "from": "user",
       "to": "web-app",
       "label": "taps and voice",
-      "order": 1
+      "order": 1,
+      "proof": {
+        "file": "src/app/record/page.tsx",
+        "text": "MediaRecorder"
+      }
     },
     {
       "id": "e-web-auth",
       "from": "web-app",
       "to": "auth",
       "label": "session cookie",
-      "order": 2
+      "order": 2,
+      "proof": {
+        "file": "src/lib/auth.ts",
+        "text": "getSession"
+      }
     },
     {
       "id": "e-web-voice",
       "from": "web-app",
       "to": "voice-pipeline",
       "label": "audio recording",
-      "order": 3
+      "order": 3,
+      "proof": {
+        "file": "src/app/record/page.tsx",
+        "text": "/api/audio"
+      }
     },
     {
       "id": "e-voice-db",
       "from": "voice-pipeline",
       "to": "notes-db",
       "label": "transcript + owner",
-      "order": 4
+      "order": 4,
+      "proof": {
+        "file": "src/lib/dbClient.ts",
+        "text": "insertNote"
+      }
     },
     {
       "id": "e-db-web",
       "from": "notes-db",
       "to": "web-app",
       "label": "saved notes",
-      "order": 5
+      "order": 5,
+      "proof": {
+        "file": "src/app/page.tsx",
+        "text": "listNotes"
+      }
     }
   ],
   "quiz": [
@@ -504,6 +640,7 @@
       ]
     }
   ],
+  "securityChecked": "2026-11-30",
   "vulnerabilities": [
     {
       "id": "v-trusted-userid",

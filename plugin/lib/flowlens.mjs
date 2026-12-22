@@ -10,7 +10,7 @@ import { existsSync as existsSync5, readFileSync as readFileSync8 } from "fs";
 import { resolve as resolve4 } from "path";
 
 // package.json
-var version = "0.2.0";
+var version = "0.3.0";
 
 // src/assemble.ts
 import { readFileSync, writeFileSync, existsSync } from "fs";
@@ -103,6 +103,15 @@ function fingerprint(root, path) {
   }
   return hash.digest("hex").slice(0, 12);
 }
+function mentions(root, path, text2) {
+  const full = resolve(root, path);
+  if (!full.startsWith(root + sep)) return null;
+  try {
+    return readFileSync2(full, "utf8").includes(text2);
+  } catch {
+    return null;
+  }
+}
 function changedAt(root, path) {
   try {
     return statSync(resolve(root, path)).mtimeMs;
@@ -124,6 +133,7 @@ var paths = (root) => ({
   settings: join3(root, MAP_DIR, "settings.json"),
   findings: join3(root, PRIVATE_DIR, "findings.json"),
   asked: join3(root, PRIVATE_DIR, "asked.json"),
+  changes: join3(root, PRIVATE_DIR, "changes.json"),
   ignore: join3(root, PRIVATE_DIR, ".gitignore")
 });
 function projectRoot(file) {
@@ -152,10 +162,11 @@ function writeFile(file, content) {
 }
 var writeJson = (file, value) => writeFile(file, `${JSON.stringify(value, null, 2)}
 `);
-function readFindings(root) {
+function readSecurity(root) {
   const saved = readJson(paths(root).findings);
-  return Array.isArray(saved?.findings) ? saved.findings : [];
+  return { ...typeof saved?.checked === "string" && { checked: saved.checked }, findings: Array.isArray(saved?.findings) ? saved.findings : [] };
 }
+var readFindings = (root) => readSecurity(root).findings;
 function allNodes(doc) {
   const out = [];
   const walk = (nodes) => nodes.forEach((n) => {
@@ -165,12 +176,14 @@ function allNodes(doc) {
   walk(doc.children);
   return out;
 }
+var allEdges = (doc) => [...doc.edges, ...allNodes(doc).flatMap((n) => n.kind === "module" || n.kind === "actor" ? [] : n.edges ?? [])];
+var today = () => (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
 var filesOf = (node) => node.kind === "actor" ? [] : node.files ?? [];
 function readMap(file) {
   const map = JSON.parse(readFileSync3(file, "utf8"));
   if (!isSavedMap(file) || !Array.isArray(map?.children)) return map;
-  const ids = new Set(allNodes(map).map((n) => n.id));
-  return { ...map, vulnerabilities: readFindings(projectRoot(file)).filter((f) => ids.has(f.nodeId)).map(({ seen: _, ...f }) => f) };
+  const ids = new Set(allNodes(map).map((n) => n.id)), { checked, findings } = readSecurity(projectRoot(file));
+  return { ...map, ...checked && { securityChecked: checked }, vulnerabilities: findings.filter((f) => ids.has(f.nodeId)).map(({ seen: _, ...f }) => f) };
 }
 
 // src/status.ts
@@ -4239,6 +4252,7 @@ var NEVER = INVALID;
 // ../schema/src/zod.ts
 var kebab = external_exports.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "must be kebab-case");
 var text = (max = 400) => external_exports.string().min(1).max(max);
+var isoDate = external_exports.string().regex(/^\d{4}-\d{2}-\d{2}/, "must be an ISO date");
 var InspectorSchema = external_exports.object({
   summary: text(),
   dataIn: text(),
@@ -4253,7 +4267,8 @@ var EdgeSchema = external_exports.object({
   label: text(80),
   order: external_exports.number().int().min(1).optional(),
   condition: text(80).optional(),
-  style: external_exports.enum(["sync", "async"]).optional()
+  style: external_exports.enum(["sync", "async"]).optional(),
+  proof: external_exports.object({ file: external_exports.string().min(1), text: external_exports.string().min(2).max(60).regex(/^[^\r\n]*$/, "must be on one line") }).strict().optional()
 }).strict();
 var QuizQuestionSchema = external_exports.object({
   id: kebab,
@@ -4301,7 +4316,7 @@ var FlowDocumentSchema = external_exports.object({
   title: text(80),
   question: text(300),
   scope: external_exports.enum(["project", "feature"]),
-  generatedAt: external_exports.string().regex(/^\d{4}-\d{2}-\d{2}/, "must be an ISO date"),
+  generatedAt: isoDate,
   project: external_exports.object({ name: text(80), stack: external_exports.array(external_exports.string()) }).strict(),
   // The viewer folds small parts away on a big top level, so it can hold more than the levels below it.
   children: external_exports.array(NodeSchema).min(2).max(30),
@@ -4309,7 +4324,14 @@ var FlowDocumentSchema = external_exports.object({
   quiz: external_exports.array(QuizQuestionSchema).min(2).max(5),
   // Left out of the map that is saved in the repo. Findings live in a private file beside it.
   vulnerabilities: external_exports.array(VulnerabilitySchema).default([]),
-  notMapped: external_exports.array(external_exports.object({ name: text(120), reason: text(200) }).strict()).max(30).optional()
+  notMapped: external_exports.array(external_exports.object({ name: text(120), reason: text(200) }).strict()).max(30).optional(),
+  securityChecked: isoDate.optional(),
+  words: external_exports.array(external_exports.object({ word: text(40), means: text(200) }).strict()).max(40).optional(),
+  stories: external_exports.array(external_exports.object({
+    id: kebab,
+    name: text(48),
+    steps: external_exports.array(external_exports.object({ at: kebab, say: text(140) }).strict()).min(3).max(10)
+  }).strict()).max(4).optional()
 }).strict();
 
 // ../schema/src/checks.ts
@@ -4413,11 +4435,47 @@ function checkFiller(nodes, issues) {
     issues.push({ level: "warning", path: "$", message: `${ids.length} nodes have the same ${field} (${ids.join(", ")}); describe what each one does` });
   }
 }
+var JARGON = ["api", "async", "authentication", "authorization", "backoff", "bcrypt", "boolean", "buffer", "cache", "callback", "cookie", "cors", "cron", "csrf", "daemon", "debounce", "deserialize", "endpoint", "environment variable", "foreign key", "graphql", "hash", "hashed", "header", "hydration", "idempotent", "json", "jwt", "middleware", "migration", "mutex", "namespace", "null", "oauth", "orm", "parse", "payload", "polling", "promise", "proxy", "queue", "regex", "rpc", "salt", "schema", "sdk", "serialize", "session", "singleton", "ssr", "stream", "token", "transaction", "webhook", "websocket"];
+var escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function wordFinder(words) {
+  if (!words.length) return null;
+  const list = [...words].sort((a, b) => b.length - a.length).map(escaped).join("|");
+  return new RegExp(`(?<![\\p{L}\\p{N}])(${list})(?:e?s)?(?![\\p{L}\\p{N}])`, "giu");
+}
+function checkWords(doc, nodes, issues) {
+  const words = doc.words ?? [], known = new Set(words.map((w) => normalized(w.word)));
+  words.forEach((w, i) => checkText(w.means, `$.words[${i}].means`, issues));
+  if (known.size !== words.length) issues.push({ level: "error", quality: true, path: "$.words", message: "the same word is explained twice" });
+  const finder = wordFinder([...JARGON, ...words.map((w) => w.word)]), missing = /* @__PURE__ */ new Set();
+  for (const { node } of nodes) for (const text2 of Object.values(node.inspector))
+    for (const hit of text2.matchAll(finder)) {
+      const word = hit[1].toLowerCase();
+      if (!known.has(word)) missing.add(word);
+    }
+  if (missing.size) issues.push({ level: "warning", path: "$.words", message: `a beginner may not know: ${[...missing].sort().join(", ")}. Use a plainer word, or explain it in "words"` });
+}
+function checkStories(doc, claim, issues) {
+  const top = new Set(doc.children.map((c) => c.id));
+  doc.stories?.forEach((s, i) => {
+    const path = `$.stories[${i}]`, been = /* @__PURE__ */ new Set();
+    claim(s.id, path);
+    checkText(s.name, `${path}.name`, issues);
+    s.steps.forEach(({ at, say }, j) => {
+      const p = `${path}.steps[${j}]`;
+      checkText(say, `${p}.say`, issues);
+      if (!top.has(at)) issues.push({ level: "error", quality: true, path: `${p}.at`, message: `"${at}" is not a top-level part` });
+      else if (j && at === s.steps[j - 1].at) issues.push({ level: "error", quality: true, path: `${p}.at`, message: `the story is already at "${at}"; put both sentences in one step` });
+      else if (j && doc.edges.length && !doc.edges.some((e) => e.from === at && been.has(e.to) || e.to === at && been.has(e.from)))
+        issues.push({ level: "error", quality: true, path: `${p}.at`, message: `no arrow joins "${at}" to a part this story has been at; follow the arrows, or add the missing one` });
+      been.add(at);
+    });
+  });
+}
 function crossCheck(doc) {
   const issues = [];
   const seen = /* @__PURE__ */ new Map();
   const nodeIds = /* @__PURE__ */ new Set();
-  const allNodes2 = [];
+  const allNodes2 = [], allEdges2 = [];
   const claim = (id, path) => {
     const prev = seen.get(id);
     if (prev) issues.push({ level: "error", path, message: `duplicate id "${id}" (also used at ${prev})` });
@@ -4429,6 +4487,7 @@ function crossCheck(doc) {
     if (depth > MAX_DEPTH)
       issues.push({ level: "error", path, message: `tree is deeper than ${MAX_DEPTH} levels; group nodes more coarsely` });
     checkEdges(scope.edges ?? [], childIds, path, issues);
+    allEdges2.push(...scope.edges ?? []);
     checkConnected(children, scope.edges ?? [], path, issues);
     checkQuiz(scope.quiz ?? [], childIds, path, issues);
     (scope.edges ?? []).forEach((e, i) => claim(e.id, `${path}.edges[${i}]`));
@@ -4454,6 +4513,10 @@ function crossCheck(doc) {
   };
   walkScope(doc, "$", 1);
   checkFiller(allNodes2, issues);
+  checkWords(doc, allNodes2, issues);
+  checkStories(doc, claim, issues);
+  const unproven = allEdges2.filter((e) => !e.proof).map((e) => e.id);
+  if (unproven.length) issues.push({ level: "warning", path: "$.edges", message: `${unproven.length} of ${allEdges2.length} arrows have no proof (${unproven.join(", ")}); give the file where each handoff happens and a name to look for in it` });
   doc.vulnerabilities.forEach((v, i) => {
     const p = `$.vulnerabilities[${i}]`;
     claim(v.id, p);
@@ -4526,7 +4589,8 @@ function getStatus(root, doc) {
   return {
     parts,
     newFiles: sourceFiles(root).filter((f) => !known.has(f) && !covered(f) && now(f) !== null),
-    findings: readFindings(root).filter((f) => Object.entries(f.seen ?? {}).some(([file, was]) => (now(file) ?? "missing") !== was)).map((f) => f.id)
+    findings: readFindings(root).filter((f) => Object.entries(f.seen ?? {}).some(([file, was]) => (now(file) ?? "missing") !== was)).map((f) => f.id),
+    arrows: allEdges(doc).filter((e) => e.proof && !mentions(root, e.proof.file, e.proof.text)).map((e) => e.id)
   };
 }
 var count = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -4540,6 +4604,7 @@ function describe(s, most = Infinity) {
   const lines = s.parts.slice(0, most).map((p) => `- ${p.id} (${p.label}): ${[p.changed.length && `${list(p.changed)} changed`, p.gone.length && `${list(p.gone)} no longer exists`].filter(Boolean).join("; ")}`);
   if (s.parts.length > most) lines.push(`- and ${s.parts.length - most} more`);
   if (s.newFiles.length) lines.push(`- new files that no part covers: ${list(s.newFiles)}`);
+  if (s.arrows.length) lines.push(`- arrows whose proof is no longer in the code: ${list(s.arrows)}`);
   return lines.join("\n");
 }
 function readSaved(root) {
@@ -4556,7 +4621,7 @@ function runStatus(root, asJson) {
   if (asJson) return { code: 0, output: JSON.stringify(status, null, 2) };
   const old = status.findings.length ? `
 ${count(status.findings.length, "security finding")} may be out of date: ${status.findings.join(", ")}` : "";
-  return { code: 0, output: `${headline(status)}.${isCurrent(status) ? "" : `
+  return { code: 0, output: `${headline(status)}.${isCurrent(status) && !status.arrows.length ? "" : `
 ${describe(status)}`}${old}` };
 }
 
@@ -4579,7 +4644,7 @@ function committedOnly(root, s) {
     const top = execFileSync2("git", ["rev-parse", "--show-prefix"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     dirty = new Set(execFileSync2("git", ["status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "."], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean).map((l) => l.slice(3)).map((p) => p.startsWith(top) ? p.slice(top.length) : p));
   } catch {
-    return { parts: [], newFiles: [], findings: [] };
+    return { parts: [], newFiles: [], findings: [], arrows: [] };
   }
   const inFolder = (f) => dirty.has(f) || [...dirty].some((d) => d.startsWith(`${f}/`));
   return { ...s, parts: s.parts.filter((p) => ![...p.changed, ...p.gone].some(inFolder)), newFiles: s.newFiles.filter((f) => !dirty.has(f)) };
@@ -4614,9 +4679,49 @@ Bring the map up to date now with the flowlens:update skill. Then finish with on
 // src/patch.ts
 import { readFileSync as readFileSync6 } from "fs";
 
+// src/changes.ts
+var byId = (items) => new Map(items.map((i) => [i.id, i]));
+var questionsOf = (doc) => [...doc.quiz, ...allNodes(doc).flatMap((n) => n.kind === "module" || n.kind === "actor" ? [] : n.quiz ?? [])];
+function rewritten(a, b) {
+  const fields = [
+    ["label", a.label, b.label],
+    ...["summary", "dataIn", "rule", "dataOut", "onFailure"].map((f) => [f, a.inspector[f], b.inspector[f]]),
+    ["files", filesOf(a).join(", "), filesOf(b).join(", ")]
+  ];
+  return fields.filter(([, x, y]) => x !== y).map(([field, before, after]) => ({ field, before, after }));
+}
+function compare(before, after) {
+  const was = byId(allNodes(before)), is = byId(allNodes(after)), arrowsWere = byId(allEdges(before)), arrowsAre = byId(allEdges(after)), asked = byId(questionsOf(before));
+  const parts = [
+    ...[...is.values()].flatMap((n) => {
+      const old = was.get(n.id), texts = old ? rewritten(old, n) : [];
+      return !old ? [{ id: n.id, label: n.label, what: "new", texts }] : texts.length ? [{ id: n.id, label: n.label, what: "changed", texts }] : [];
+    }),
+    ...[...was.values()].filter((n) => !is.has(n.id)).map((n) => ({ id: n.id, label: n.label, what: "removed", texts: [] }))
+  ];
+  const inWords = (e, nodes) => `${e.label}, from ${nodes.get(e.from)?.label ?? e.from} to ${nodes.get(e.to)?.label ?? e.to}`;
+  const same = (a, b) => !!b && a.from === b.from && a.to === b.to && a.label === b.label;
+  const arrows = [
+    ...[...arrowsAre.values()].filter((e) => !same(e, arrowsWere.get(e.id))).map((e) => ({ what: "new", text: inWords(e, is) })),
+    ...[...arrowsWere.values()].filter((e) => !same(e, arrowsAre.get(e.id))).map((e) => ({ what: "removed", text: inWords(e, was) }))
+  ];
+  const questions = questionsOf(after).filter((q) => JSON.stringify(q) !== JSON.stringify(asked.get(q.id))).map((q) => q.id);
+  return parts.length || arrows.length || questions.length ? { parts, arrows, questions } : null;
+}
+function recordChanges(root, before, after, say) {
+  const changes = compare(before, after);
+  if (!changes) return;
+  writeFile(paths(root).ignore, "*\n");
+  writeJson(paths(root).changes, { date: today(), ...say && { say }, ...changes });
+}
+function readChanges(root) {
+  const saved = readJson(paths(root).changes);
+  return saved && Array.isArray(saved.parts) && Array.isArray(saved.arrows) && Array.isArray(saved.questions) ? saved : null;
+}
+
 // src/save.ts
 import { execFileSync as execFileSync3 } from "child_process";
-import { readFileSync as readFileSync5 } from "fs";
+import { readFileSync as readFileSync5, rmSync } from "fs";
 import { posix as posix3, relative as relative2 } from "path";
 
 // ../viewer/src/icons/shapes.ts
@@ -4829,8 +4934,8 @@ function layoutLarge(g) {
     [...groups].sort((a, b) => a.parts.length - b.parts.length)[0].parts.push(n.id);
   });
   groups = seatNeighboursTogether(groups, g.edges);
-  const byId = new Map(g.nodes.map((n) => [n.id, n]));
-  const first = Math.max(0, groups.findIndex((x) => byId.get(x.main).icon === "user"));
+  const byId2 = new Map(g.nodes.map((n) => [n.id, n]));
+  const first = Math.max(0, groups.findIndex((x) => byId2.get(x.main).icon === "user"));
   groups = [...groups.slice(first), ...groups.slice(0, first)];
   const width = groups.map((x) => 1.5 + x.parts.length * 0.42), sum = width.reduce((a, b) => a + b, 0);
   const places = { [hub]: { x: 0, y: 0 } }, angle = {}, folds = [];
@@ -5029,7 +5134,7 @@ function formatIssues(issues) {
   return issues.map((i) => `  ${i.level === "error" ? red("error  ") : yellow("warning")} ${dim(i.path)}
           ${i.message}`).join("\n");
 }
-function missingFileIssues(doc, root) {
+function codeIssues(doc, root) {
   const issues = [];
   const check = (file, path) => {
     const full = isAbsolute(file) ? file : resolvePath(root, file);
@@ -5042,6 +5147,12 @@ function missingFileIssues(doc, root) {
   });
   walk(doc.children, "$");
   doc.vulnerabilities.forEach((v, i) => v.files.forEach((f, j) => check(f, `$.vulnerabilities[${i}].files[${j}]`)));
+  allEdges(doc).forEach(({ id, from, to, proof }) => {
+    if (!proof) return;
+    const found = mentions(root, proof.file, proof.text), arrow = `the arrow "${id}" (${from} to ${to})`;
+    if (found === null) issues.push({ level: "warning", path: id, message: `${arrow} gives "${proof.file}" as its proof, which is not there; find where this handoff really happens, or remove the arrow` });
+    else if (!found) issues.push({ level: "warning", path: id, message: `${arrow} gives "${proof.text}" as its proof, but ${proof.file} does not contain that; look again, and remove the arrow if the handoff is not in the code` });
+  });
   return issues;
 }
 function runValidate(file, root = projectRoot(file)) {
@@ -5058,7 +5169,7 @@ function runValidate(file, root = projectRoot(file)) {
     return { code: 1, output: `${red("error")} ${file} is not valid JSON: ${e.message}`, viewable: false };
   }
   const result = validateFlow(json);
-  if (result.doc && result.ok) result.issues.push(...missingFileIssues(result.doc, root));
+  if (result.doc && result.ok) result.issues.push(...codeIssues(result.doc, root));
   const errors = result.issues.filter((i) => i.level === "error");
   const warnings = result.issues.filter((i) => i.level === "warning");
   if (!result.ok) {
@@ -5108,15 +5219,15 @@ function givesAway(doc, findings) {
   }));
 }
 function writeMap(root, doc, made) {
-  const p = paths(root), { vulnerabilities: _, ...map } = doc;
+  const p = paths(root), { vulnerabilities: _, securityChecked: __, ...map } = doc;
   writeJson(p.map, map);
   writeFile(p.files, madeAsText(made));
   writeFile(p.picture, drawPicture(doc.children, doc.edges, `Map of ${doc.project.name}`));
   writeFile(p.readme, readmeFor(doc));
 }
-function writeFindings(root, findings) {
+function writeSecurity(root, security) {
   writeFile(paths(root).ignore, "*\n");
-  writeJson(paths(root).findings, { findings });
+  writeJson(paths(root).findings, security);
 }
 function trackedPrivately(root) {
   try {
@@ -5136,7 +5247,7 @@ ${doc.children.map((n) => `- **${plain(n.label)}**: ${plain(n.inspector.summary)
 This is the top level of a map made with [flowlens](https://github.com/lavbujak06/flowlens). To look inside each part and take the quiz, install flowlens in Claude Code and ask it to "open my flowlens map".
 `;
 }
-function runSave(file, givenRoot) {
+function runSave(file, givenRoot, replace = false) {
   let raw;
   try {
     raw = JSON.parse(readFileSync5(file, "utf8"));
@@ -5147,6 +5258,9 @@ function runSave(file, givenRoot) {
   if (!doc || !check.ok) return { code: 1, output: `${formatIssues(check.issues.filter((i) => i.level === "error"))}
 
 Nothing was saved. Fix the errors and run save again.` };
+  const old = readJson(paths(root).map);
+  if (old?.scope === "project" && doc.scope === "feature" && !replace)
+    return { code: 1, output: `error this map covers one feature, and it would replace the map of the whole project. Nothing was saved. Show it with: flowlens open ${tidy(relative2(root, file))}` };
   const written = changedAt("/", file);
   const parts = Object.fromEntries(allNodes(doc).filter((n) => filesOf(n).length).map((n) => {
     const seen = record(root, filesOf(n));
@@ -5154,24 +5268,52 @@ Nothing was saved. Fix the errors and run save again.` };
     return [n.id, seen];
   }));
   const covered = coveredBy(doc), ids = new Set(allNodes(doc).map((n) => n.id));
-  const findings = Array.isArray(raw.vulnerabilities) ? doc.vulnerabilities.map((v) => ({ ...v, seen: record(root, v.files) })) : readFindings(root).filter((f) => ids.has(f.nodeId));
-  writeFindings(root, findings);
+  const before = readSecurity(root), security = doc.securityChecked || doc.vulnerabilities.length ? { checked: doc.securityChecked ?? doc.generatedAt, findings: doc.vulnerabilities.map((v) => ({ ...v, seen: record(root, v.files) })) } : { ...before, findings: before.findings.filter((f) => ids.has(f.nodeId)) };
+  const { findings } = security;
+  writeSecurity(root, security);
+  rmSync(paths(root).changes, { force: true });
   writeMap(root, doc, { parts, others: byFolder(sourceFiles(root).filter((f) => !covered(f))) });
-  const issues = [...check.issues, ...missingFileIssues(doc, root), ...givesAway(doc, findings)], tracked = trackedPrivately(root), p = paths(root);
+  const issues = [...check.issues, ...codeIssues(doc, root), ...givesAway(doc, findings)], tracked = trackedPrivately(root), p = paths(root);
   const at = (f) => tidy(relative2(root, f));
   return {
     code: 0,
     output: [
       `Saved the map in ${at(p.map)}, with a picture of it in ${at(p.readme)}. The flowlens folder can be committed.`,
-      `${findings.length} security finding${findings.length === 1 ? "" : "s"} saved in ${at(p.findings)}, which git ignores.`,
-      ...tracked.length ? [`warning git already follows ${tracked.join(", ")}, so it would still be pushed. Ask the user before running: git rm -r --cached ${PRIVATE_DIR}`] : [],
+      security.checked ? savedFindings(root, findings) : "Security has not been checked. That is a separate job, for when the user asks.",
+      ...warnTracked(tracked),
       ...issues.length ? [formatIssues(issues)] : []
     ].join("\n")
   };
 }
+var savedFindings = (root, findings) => `${findings.length} security finding${findings.length === 1 ? "" : "s"} saved in ${tidy(relative2(root, paths(root).findings))}, which git ignores.`;
+var warnTracked = (tracked) => tracked.length ? [`warning git already follows ${tracked.join(", ")}, so it would still be pushed. Ask the user before running: git rm -r --cached ${PRIVATE_DIR}`] : [];
+function runFindings(root, doc, file) {
+  let raw;
+  try {
+    raw = JSON.parse(readFileSync5(file, "utf8"));
+  } catch (e) {
+    return { code: 1, output: `error cannot read ${file}: ${e.message}` };
+  }
+  if (!Array.isArray(raw)) return { code: 1, output: "error the file must be a list of findings. An empty list means the check found nothing" };
+  const ids = new Set(allNodes(doc).map((n) => n.id)), findings = [], problems = [];
+  raw.forEach((entry, i) => {
+    const r = VulnerabilitySchema.safeParse(entry);
+    if (!r.success) problems.push(...r.error.issues.map((e) => `[${i}].${e.path.join(".")}: ${e.message}`));
+    else if (!ids.has(r.data.nodeId)) problems.push(`[${i}].nodeId: there is no "${r.data.nodeId}" on the map`);
+    else if (findings.some((f) => f.id === r.data.id)) problems.push(`[${i}].id: "${r.data.id}" is used twice`);
+    else findings.push({ ...r.data, seen: record(root, r.data.files) });
+  });
+  if (problems.length) return { code: 1, output: `${problems.map((p) => `error ${p}`).join("\n")}
+
+Nothing was saved. Fix the list and run it again.` };
+  writeSecurity(root, { checked: today(), findings });
+  const issues = [...givesAway(doc, findings), ...codeIssues({ ...doc, children: [], edges: [], vulnerabilities: findings }, root)];
+  return { code: 0, output: [savedFindings(root, findings), ...warnTracked(trackedPrivately(root)), ...issues.length ? [formatIssues(issues)] : []].join("\n") };
+}
 
 // src/patch.ts
-var KEYS = ["update", "add", "remove", "checked", "ignore"];
+var LISTS = ["update", "add", "remove", "checked", "ignore"];
+var KEYS = ["say", ...LISTS];
 function levelsOf(doc) {
   const inner = allNodes(doc).filter((n) => n.kind !== "module" && n.kind !== "actor" && n.children).map((n) => {
     const b = n;
@@ -5193,12 +5335,14 @@ function runPatch(root, input) {
   }
   const extra = Object.keys(patch ?? {}).filter((k) => !KEYS.includes(k));
   if (!patch || typeof patch !== "object" || Array.isArray(patch) || extra.length) return fail(`a patch is an object with only ${KEYS.join(", ")}${extra.length ? `; found ${extra.join(", ")}` : ""}`);
-  for (const k of KEYS) if (patch[k] !== void 0 && !Array.isArray(patch[k])) return fail(`"${k}" must be a list`);
+  for (const k of LISTS) if (patch[k] !== void 0 && !Array.isArray(patch[k])) return fail(`"${k}" must be a list`);
+  if (patch.say !== void 0 && (typeof patch.say !== "string" || patch.say.length > 200)) return fail(`"say" must be one sentence of at most 200 characters`);
   const doc = JSON.parse(JSON.stringify(saved.doc)), problems = [], notes = [];
   const wasMapped = allNodes(doc).flatMap(filesOf).map(tidy), touched = new Set(patch.checked ?? []);
-  let findings = readFindings(root);
+  const security = readSecurity(root);
+  let findings = security.findings;
   for (const { id, ...fields } of patch.update ?? []) {
-    const item = levelsOf(doc).flatMap((l) => [...l.children, ...l.edges, ...l.quiz]).find((x) => x.id === id);
+    const item = [...levelsOf(doc).flatMap((l) => [...l.children, ...l.edges, ...l.quiz]), ...doc.stories ?? []].find((x) => x.id === id);
     if (!item) {
       problems.push(`update: there is no "${id}" on the map`);
       continue;
@@ -5208,7 +5352,10 @@ function runPatch(root, input) {
     if (inspector) item.inspector = { ...item.inspector, ...inspector };
     if (item.inspector) touched.add(id);
   }
-  for (const { to, node, edge, question } of patch.add ?? []) {
+  for (const { to, node, edge, question, story, word } of patch.add ?? []) {
+    if (story) (doc.stories ??= []).push(story);
+    if (word) doc.words = [...(doc.words ?? []).filter((w) => w.word.toLowerCase() !== String(word.word).toLowerCase()), word];
+    if ((story || word) && !node && !edge && !question) continue;
     let level = levelsOf(doc).find((l) => l.id === to);
     if (!level) {
       const host = allNodes(doc).find((n) => n.id === to);
@@ -5240,11 +5387,15 @@ function runPatch(root, input) {
         notes.push(`also removed the arrow "${e.label}" (${e.from} to ${e.to})`);
       }
     }
+    if (doc.stories?.some((s) => s.id === id)) {
+      found = true;
+      doc.stories = doc.stories.filter((s) => s.id !== id);
+    }
     if (!found) problems.push(`remove: there is no "${id}" on the map or in the findings`);
   }
   if (problems.length) return fail(problems.join("\nerror "));
   delete doc.id;
-  doc.generatedAt = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  doc.generatedAt = today();
   const check = validateFlow(doc);
   if (!check.doc || !check.ok) return { code: 1, output: `${formatIssues(check.issues.filter((i) => i.level === "error"))}
 
@@ -5257,11 +5408,13 @@ The map was not changed. Fix the patch and run it again.` };
   const others = [...listOthers(made), ...(patch.ignore ?? []).map(tidy), ...wasMapped].filter((f) => present.has(f) && !covered(f));
   const next = { parts, others: byFolder(others) };
   const kept = findings.filter((f) => ids.has(f.nodeId));
-  if (kept.length !== readFindings(root).length) writeFindings(root, kept);
+  if (kept.length !== security.findings.length) writeSecurity(root, { ...security, findings: kept });
   writeMap(root, check.doc, next);
+  recordChanges(root, saved.doc, check.doc, patch.say);
   const status = getStatus(root, check.doc), changed = /* @__PURE__ */ new Set([...touched, ...(patch.update ?? []).map((u) => u.id), ...patch.remove ?? []]);
-  const issues = [...check.issues, ...missingFileIssues(check.doc, root), ...givesAway(check.doc, kept)];
-  const mine = issues.filter((i) => i.level === "warning" && [...changed].some((id) => i.message.includes(`"${id}"`) || i.path.startsWith(`${id}.`) || pathOf(check.doc, id).some((p) => i.path === p || i.path.startsWith(`${p}.`))));
+  const issues = [...check.issues, ...codeIssues(check.doc, root), ...givesAway(check.doc, kept)];
+  const gone = new Set(status.arrows);
+  const mine = issues.filter((i) => i.level === "warning" && (gone.has(i.path) || i.path === "$.words" || i.path.startsWith("$.stories") || [...changed].some((id) => i.message.includes(`"${id}"`) || i.path.startsWith(`${id}.`) || pathOf(check.doc, id).some((p) => i.path === p || i.path.startsWith(`${p}.`)))));
   return {
     code: 0,
     output: [
@@ -5290,7 +5443,7 @@ function runShow(root, ids) {
     if (!level) return fail(`there is no "${id}" on the map`);
     const names = level.children.map((c) => `${c.id} (${c.label})`);
     if (id === "top") {
-      out.push({ level: "top", parts: names, edges: level.edges, quiz: level.quiz });
+      out.push({ level: "top", parts: names, edges: level.edges, quiz: level.quiz, stories: saved.doc.stories, words: saved.doc.words?.map((w) => w.word) });
       continue;
     }
     const { children, edges: _, quiz: __, ...part } = level.children.find((c) => c.id === id);
@@ -5310,6 +5463,8 @@ import { createServer } from "http";
 import { existsSync as existsSync4, readFileSync as readFileSync7, statSync as statSync2, watch } from "fs";
 import { basename as basename2, dirname as dirname2, extname, join as join4, normalize, resolve as resolve3, sep as sep2 } from "path";
 import { spawn } from "child_process";
+import { createHash as createHash3 } from "crypto";
+import { homedir } from "os";
 import { fileURLToPath } from "url";
 var TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -5340,7 +5495,25 @@ function openBrowser(url) {
   } catch {
   }
 }
-async function startServer({ file, port, viewerDir }) {
+var PORTS = 10;
+var nameOf = (file) => createHash3("sha256").update(resolve3(file)).digest("hex").slice(0, 16);
+async function findRunning(file, firstPort) {
+  const ask = async (port) => {
+    const url = `http://localhost:${port}`;
+    try {
+      const about = await (await fetch(`${url}/__about`, { signal: AbortSignal.timeout(500) })).json();
+      if (about?.map !== nameOf(file) || typeof about.flowlens !== "string") return null;
+      return { url, version: about.flowlens, stop: async () => {
+        await fetch(`${url}/__stop`, { method: "POST", headers: { "x-flowlens": "stop" } });
+      } };
+    } catch {
+      return null;
+    }
+  };
+  const found = await Promise.all(Array.from({ length: PORTS }, (_, i) => firstPort + i).filter((p) => p > 0 && p < 65536).map(ask));
+  return found.find((f) => f !== null) ?? null;
+}
+async function startServer({ file, port, viewerDir, version: version2 = "", onStop }) {
   const clients = /* @__PURE__ */ new Set();
   let timer;
   const watchFor = (path) => watch(dirname2(path), (_event, changed) => {
@@ -5370,11 +5543,25 @@ async function startServer({ file, port, viewerDir }) {
       }
       return;
     }
+    if (url.pathname === "/__about") {
+      res.writeHead(200, { "content-type": TYPES[".json"], "cache-control": "no-store" });
+      res.end(JSON.stringify({ flowlens: version2, map: nameOf(file) }));
+      return;
+    }
+    if (url.pathname === "/__stop") {
+      if (!onStop || req.method !== "POST" || req.headers["x-flowlens"] !== "stop") {
+        res.writeHead(403).end("forbidden");
+        return;
+      }
+      res.writeHead(204).end();
+      onStop();
+      return;
+    }
     if (url.pathname === "/status.json") {
       const saved = root ? readSaved(root) : null;
       const status = root && saved && "doc" in saved ? getStatus(root, saved.doc) : null;
       res.writeHead(200, { "content-type": TYPES[".json"], "cache-control": "no-store" });
-      res.end(JSON.stringify(status));
+      res.end(JSON.stringify(status && { ...status, last: readChanges(root) }));
       return;
     }
     if (url.pathname === "/__events") {
@@ -5414,24 +5601,50 @@ async function startServer({ file, port, viewerDir }) {
     }
   });
   const listen = (p) => new Promise((ok, fail2) => {
-    server.once("error", fail2);
+    server.removeAllListeners("error").once("error", fail2);
     server.listen(p, "127.0.0.1", () => {
       boundPort = server.address().port;
       ok(boundPort);
     });
   });
-  let actual;
-  try {
-    actual = await listen(port);
-  } catch (e) {
-    if (e.code !== "EADDRINUSE") throw e;
-    actual = await listen(0);
+  let actual = 0;
+  for (let i = 0; !actual; i++) {
+    const next = port + i;
+    try {
+      actual = await listen(port && i < PORTS && next < 65536 ? next : 0);
+    } catch (e) {
+      if (e.code !== "EADDRINUSE") throw e;
+    }
   }
   return { url: `http://localhost:${actual}`, close: () => {
     watchers.forEach((w) => w.close());
     clients.forEach((c) => c.end());
     server.close();
-  } };
+  }, viewers: () => clients.size };
+}
+var IDLE = 30 * 6e4;
+function stopWhenIdle(viewers, stop, idle = IDLE) {
+  let last = Date.now();
+  const timer = setInterval(() => {
+    if (viewers()) last = Date.now();
+    else if (Date.now() - last > idle) {
+      clearInterval(timer);
+      stop();
+    }
+  }, Math.min(3e4, idle / 2));
+}
+function startInBackground(file, port) {
+  return new Promise((ok, fail2) => {
+    const child = spawn(process.execPath, [process.argv[1], "open", file, "--wait", "--no-open", "--port", String(port)], { cwd: homedir(), detached: true, windowsHide: true, stdio: ["ignore", "ignore", "ignore", "ipc"] });
+    const failed = () => fail2(new Error("The map could not be opened in the background. Run flowlens open --wait to see why."));
+    child.once("error", failed);
+    child.once("exit", failed);
+    child.once("message", (m) => {
+      child.disconnect();
+      child.unref();
+      ok(m.url);
+    });
+  });
 }
 
 // src/index.ts
@@ -5439,6 +5652,7 @@ var HELP = `flowlens: see how your code works
 
 Usage
   flowlens open [map] [options]             Show the map in your browser
+  flowlens stop [map]                       Stop showing the map
   flowlens status [--json]                  List the parts that are behind the code
   flowlens auto [each-reply|on-commit|off]  Choose when Claude updates the map by itself
 
@@ -5446,6 +5660,8 @@ Used by the skill
   flowlens validate [map] [--root dir]      Check a map file and list any problems
                                             (--root: where the project's files are)
   flowlens save <flow.json> [--root dir]    Save a finished map in flowlens/, and its findings in .flowlens/
+                                            (--replace: also when it covers less than the saved one)
+  flowlens findings <list.json>             Save the result of a security check
   flowlens show <id> [id...]                Print parts of the saved map, with their arrows and questions
   flowlens patch <patch.json>               Change parts of the saved map and leave the rest alone
   flowlens assemble <skeleton.json> <partsDir> [-o flow.json]
@@ -5455,8 +5671,9 @@ Used by the skill
 Without a file, open and validate use the map saved in this project.
 
 Options for open
-  --port <number>   Port to use (default 4173; a free one is chosen if it is busy)
+  --port <number>   Port to use (default 4173; the next free one is used if it is busy)
   --no-open         Print the address but do not launch a browser
+  --wait            Keep running here until you press Ctrl+C, instead of in the background
 `;
 var VALUED = ["--port", "--root", "-o"];
 var NO_MAP = "There is no map in this project yet. In Claude Code, type /flowlens:map to make one.";
@@ -5504,14 +5721,25 @@ async function main(argv) {
     if (!skeleton || !partsDir) return usage("assemble <skeleton.json> <partsDir> [-o flow.json]");
     return report(runAssemble(resolve4(skeleton), resolve4(partsDir), resolve4(valueOf("-o") ?? "flow.json")));
   }
-  if (cmd === "save") return given[0] ? report(runSave(resolve4(given[0]), root)) : usage("save <flow.json> [--root dir]");
-  if (cmd === "validate" || cmd === "open") {
+  if (cmd === "save") return given[0] ? report(runSave(resolve4(given[0]), root, has("--replace"))) : usage("save <flow.json> [--root dir]");
+  if (cmd === "validate" || cmd === "open" || cmd === "stop") {
     const file = given[0] ? resolve4(given[0]) : defaultMap();
     if (!file) {
       console.error(NO_MAP);
       return 1;
     }
     if (cmd === "validate") return report(runValidate(file, root));
+    const portArg = valueOf("--port"), port = portArg === void 0 ? 4173 : Number(portArg);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) {
+      console.error(`Invalid --port: ${portArg}`);
+      return 1;
+    }
+    const running = await findRunning(file, port || 4173);
+    if (cmd === "stop") {
+      await running?.stop();
+      console.log(running ? "Stopped." : "The map was not open.");
+      return 0;
+    }
     const check = runValidate(file);
     if (!check.viewable) {
       console.error(check.output);
@@ -5520,27 +5748,32 @@ async function main(argv) {
     if (check.code) console.error(`${check.output}
 Opening it anyway.
 `);
-    const portArg = valueOf("--port"), port = portArg === void 0 ? 4173 : Number(portArg);
-    if (!Number.isInteger(port) || port < 0 || port > 65535) {
-      console.error(`Invalid --port: ${portArg}`);
-      return 1;
-    }
     const viewerDir = findViewerDir();
     if (!viewerDir) {
       console.error("The viewer is not built. In the repo, run: npm run build");
       return 1;
     }
-    const { url } = await startServer({ file, port, viewerDir });
-    console.log(`flowlens is running at ${url}
-Press Ctrl+C to stop. The page reloads when the map changes.`);
-    if (isSavedMap(file)) {
-      const s = runStatus(projectRoot(file), false);
-      console.log(s.output);
+    const show = (url, how) => {
+      console.log(`flowlens is running at ${url}
+${how} The page reloads when the map changes.`);
+      if (isSavedMap(file)) console.log(runStatus(projectRoot(file), false).output);
+      if (!has("--no-open")) openBrowser(url);
+    };
+    if (!has("--wait")) {
+      if (running && running.version !== version) await running.stop();
+      const url = running?.version === version ? running.url : await startInBackground(file, port);
+      show(url, "It keeps running in the background, and stops by itself half an hour after you close the page.");
+      return 0;
     }
-    if (!has("--no-open")) openBrowser(url);
+    const server = await startServer({ file, port, viewerDir, version, onStop: () => setTimeout(() => process.exit(0), 50) });
+    if (process.send) {
+      process.send({ url: server.url });
+      stopWhenIdle(server.viewers, () => process.exit(0));
+    }
+    show(server.url, "Press Ctrl+C to stop.");
     return -1;
   }
-  if (["status", "show", "patch", "auto"].includes(cmd)) {
+  if (["status", "show", "patch", "auto", "findings"].includes(cmd)) {
     const project = findProject(root ?? process.cwd());
     if (!project) {
       console.error(NO_MAP);
@@ -5548,6 +5781,11 @@ Press Ctrl+C to stop. The page reloads when the map changes.`);
     }
     if (cmd === "status") return report(runStatus(project, has("--json")));
     if (cmd === "auto") return report(runAuto(project, given[0]));
+    if (cmd === "findings") {
+      if (!given[0]) return usage("findings <list.json>");
+      const saved = readSaved(project);
+      return report("problem" in saved ? { code: 1, output: `error ${saved.problem}` } : runFindings(project, saved.doc, resolve4(given[0])));
+    }
     if (cmd === "show") return given.length ? report(runShow(project, given)) : usage("show <id> [id...]");
     return given[0] ? report(runPatch(project, resolve4(given[0]))) : usage("patch <patch.json>");
   }

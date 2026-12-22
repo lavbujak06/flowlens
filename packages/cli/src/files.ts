@@ -49,6 +49,13 @@ export function fingerprint(root: string, path: string): string | null {
   return hash.digest("hex").slice(0, 12);
 }
 
+/** Whether a name still appears in a file. Null when the file is not there. */
+export function mentions(root: string, path: string, text: string): boolean | null {
+  const full = resolve(root, path);
+  if (!full.startsWith(root + sep)) return null;
+  try { return readFileSync(full, "utf8").includes(text); } catch { return null; }
+}
+
 export function changedAt(root: string, path: string): number {
   try { return statSync(resolve(root, path)).mtimeMs; } catch { return 0; }
 }

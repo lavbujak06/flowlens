@@ -126,12 +126,53 @@ function checkFiller(nodes: { node: FlowNode; path: string }[], issues: Issue[])
   }
 }
 
+/** Words a beginner is unlikely to know. They are fine to use once the map explains them. */
+const JARGON = ["api", "async", "authentication", "authorization", "backoff", "bcrypt", "boolean", "buffer", "cache", "callback", "cookie", "cors", "cron", "csrf", "daemon", "debounce", "deserialize", "endpoint", "environment variable", "foreign key", "graphql", "hash", "hashed", "header", "hydration", "idempotent", "json", "jwt", "middleware", "migration", "mutex", "namespace", "null", "oauth", "orm", "parse", "payload", "polling", "promise", "proxy", "queue", "regex", "rpc", "salt", "schema", "sdk", "serialize", "session", "singleton", "ssr", "stream", "token", "transaction", "webhook", "websocket"];
+
+const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Finds any of these words, also in the plural. The longest one wins, so "session cookie" goes before "session". */
+export function wordFinder(words: string[]): RegExp | null {
+  if (!words.length) return null;
+  const list = [...words].sort((a, b) => b.length - a.length).map(escaped).join("|");
+  return new RegExp(`(?<![\\p{L}\\p{N}])(${list})(?:e?s)?(?![\\p{L}\\p{N}])`, "giu");
+}
+
+function checkWords(doc: FlowDocument, nodes: { node: FlowNode }[], issues: Issue[]) {
+  const words = doc.words ?? [], known = new Set(words.map((w) => normalized(w.word)));
+  words.forEach((w, i) => checkText(w.means, `$.words[${i}].means`, issues));
+  if (known.size !== words.length) issues.push({ level: "error", quality: true, path: "$.words", message: "the same word is explained twice" });
+  const finder = wordFinder([...JARGON, ...words.map((w) => w.word)])!, missing = new Set<string>();
+  for (const { node } of nodes) for (const text of Object.values(node.inspector))
+    for (const hit of text.matchAll(finder)) { const word = hit[1]!.toLowerCase(); if (!known.has(word)) missing.add(word); }
+  if (missing.size) issues.push({ level: "warning", path: "$.words", message: `a beginner may not know: ${[...missing].sort().join(", ")}. Use a plainer word, or explain it in "words"` });
+}
+
+/** A story moves along arrows, so each stop needs one to somewhere the story has been. The viewer leaves out a story that breaks this. */
+function checkStories(doc: FlowDocument, claim: (id: string, path: string) => void, issues: Issue[]) {
+  const top = new Set(doc.children.map((c) => c.id));
+  doc.stories?.forEach((s, i) => {
+    const path = `$.stories[${i}]`, been = new Set<string>();
+    claim(s.id, path);
+    checkText(s.name, `${path}.name`, issues);
+    s.steps.forEach(({ at, say }, j) => {
+      const p = `${path}.steps[${j}]`;
+      checkText(say, `${p}.say`, issues);
+      if (!top.has(at)) issues.push({ level: "error", quality: true, path: `${p}.at`, message: `"${at}" is not a top-level part` });
+      else if (j && at === s.steps[j - 1]!.at) issues.push({ level: "error", quality: true, path: `${p}.at`, message: `the story is already at "${at}"; put both sentences in one step` });
+      else if (j && doc.edges.length && !doc.edges.some((e) => (e.from === at && been.has(e.to)) || (e.to === at && been.has(e.from))))
+        issues.push({ level: "error", quality: true, path: `${p}.at`, message: `no arrow joins "${at}" to a part this story has been at; follow the arrows, or add the missing one` });
+      been.add(at);
+    });
+  });
+}
+
 /** Cross-checks that JSON Schema cannot express. Run after the Zod schema passes. */
 export function crossCheck(doc: FlowDocument): Issue[] {
   const issues: Issue[] = [];
   const seen = new Map<string, string>();
   const nodeIds = new Set<string>();
-  const allNodes: { node: FlowNode; path: string }[] = [];
+  const allNodes: { node: FlowNode; path: string }[] = [], allEdges: FlowEdge[] = [];
 
   const claim = (id: string, path: string) => {
     const prev = seen.get(id);
@@ -149,6 +190,7 @@ export function crossCheck(doc: FlowDocument): Issue[] {
     if (depth > MAX_DEPTH)
       issues.push({ level: "error", path, message: `tree is deeper than ${MAX_DEPTH} levels; group nodes more coarsely` });
     checkEdges(scope.edges ?? [], childIds, path, issues);
+    allEdges.push(...(scope.edges ?? []));
     checkConnected(children, scope.edges ?? [], path, issues);
     checkQuiz(scope.quiz ?? [], childIds, path, issues);
     (scope.edges ?? []).forEach((e, i) => claim(e.id, `${path}.edges[${i}]`));
@@ -176,6 +218,10 @@ export function crossCheck(doc: FlowDocument): Issue[] {
 
   walkScope(doc, "$", 1);
   checkFiller(allNodes, issues);
+  checkWords(doc, allNodes, issues);
+  checkStories(doc, claim, issues);
+  const unproven = allEdges.filter((e) => !e.proof).map((e) => e.id);
+  if (unproven.length) issues.push({ level: "warning", path: "$.edges", message: `${unproven.length} of ${allEdges.length} arrows have no proof (${unproven.join(", ")}); give the file where each handoff happens and a name to look for in it` });
 
   doc.vulnerabilities.forEach((v, i) => {
     const p = `$.vulnerabilities[${i}]`;
