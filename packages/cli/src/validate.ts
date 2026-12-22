@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
-import { dirname, resolve as resolvePath, isAbsolute } from "node:path";
+import { resolve as resolvePath, isAbsolute } from "node:path";
 import { validateFlow, type FlowDocument, type FlowNode, type Issue } from "@flowlens/schema";
+import { filesOf, projectRoot } from "./project.js";
 
 const useColor = !process.env.NO_COLOR && process.stdout.isTTY;
 const paint = (code: number) => (s: string) => (useColor ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -24,8 +25,8 @@ export function missingFileIssues(doc: FlowDocument, root: string): Issue[] {
   const walk = (nodes: FlowNode[], path: string) =>
     nodes.forEach((n, i) => {
       const p = `${path}.children[${i}]`;
-      if (n.kind === "module") n.files.forEach((f, j) => check(f, `${p}.files[${j}]`));
-      else if (n.kind !== "actor" && n.children) walk(n.children, p);
+      filesOf(n).forEach((f, j) => check(f, `${p}.files[${j}]`));
+      if (n.kind !== "module" && n.kind !== "actor" && n.children) walk(n.children, p);
     });
   walk(doc.children, "$");
   doc.vulnerabilities.forEach((v, i) => v.files.forEach((f, j) => check(f, `$.vulnerabilities[${i}].files[${j}]`)));
@@ -33,7 +34,7 @@ export function missingFileIssues(doc: FlowDocument, root: string): Issue[] {
 }
 
 /** Reads and checks a flow.json. Never throws: problems come back as output with code 1. */
-export function runValidate(file: string, root = dirname(file)): ValidateResult {
+export function runValidate(file: string, root = projectRoot(file)): ValidateResult {
   let raw: string;
   try { raw = readFileSync(file, "utf8"); }
   catch { return { code: 1, output: `${red("error")} cannot read ${file}`, viewable: false }; }

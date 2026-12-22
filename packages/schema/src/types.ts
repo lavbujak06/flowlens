@@ -52,6 +52,8 @@ interface FlowNodeBase {
 
 export interface BranchNode extends FlowNodeBase, Partial<Scope> {
   kind: "system" | "feature" | "step";
+  /** Only for a part with nothing inside: the files it stands for. */
+  files?: string[];
 }
 export interface ModuleNode extends FlowNodeBase {
   kind: "module";

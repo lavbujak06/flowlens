@@ -55,6 +55,7 @@ export const NodeSchema: z.ZodType<FlowNode> = z.lazy(() =>
     z.object({
       ...baseShape,
       kind: z.enum(["system", "feature", "step"]),
+      files: z.array(z.string().min(1)).min(1).optional(),
       children: z.array(NodeSchema).min(2).max(9).optional(),
       edges: z.array(EdgeSchema).optional(),
       quiz: z.array(QuizQuestionSchema).max(5).optional(),
@@ -74,6 +75,7 @@ export const FlowDocumentSchema: z.ZodType<FlowDocument> = z.object({
   children: z.array(NodeSchema).min(2).max(30),
   edges: z.array(EdgeSchema),
   quiz: z.array(QuizQuestionSchema).min(2).max(5),
-  vulnerabilities: z.array(VulnerabilitySchema),
+  // Left out of the map that is saved in the repo. Findings live in a private file beside it.
+  vulnerabilities: z.array(VulnerabilitySchema).default([]),
   notMapped: z.array(z.object({ name: text(120), reason: text(200) }).strict()).max(30).optional(),
-}).strict() as z.ZodType<FlowDocument>;
+}).strict() as unknown as z.ZodType<FlowDocument>;

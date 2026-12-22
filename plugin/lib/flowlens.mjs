@@ -6,14 +6,175 @@ var __export = (target, all) => {
 };
 
 // src/index.ts
-import { resolve as resolve2 } from "path";
+import { existsSync as existsSync5, readFileSync as readFileSync8 } from "fs";
+import { resolve as resolve4 } from "path";
 
 // package.json
-var version = "0.1.0";
+var version = "0.2.0";
 
-// src/validate.ts
-import { readFileSync, existsSync } from "fs";
-import { dirname, resolve as resolvePath, isAbsolute } from "path";
+// src/assemble.ts
+import { readFileSync, writeFileSync, existsSync } from "fs";
+import { join } from "path";
+function runAssemble(skeletonFile, partsDir, outFile) {
+  let skeleton;
+  try {
+    skeleton = JSON.parse(readFileSync(skeletonFile, "utf8"));
+  } catch (e) {
+    return { code: 1, output: `error cannot read the skeleton ${skeletonFile}: ${e.message}` };
+  }
+  if (!Array.isArray(skeleton.children)) return { code: 1, output: "error the skeleton has no top-level children array" };
+  const problems = [];
+  const replaced = [];
+  const stubs = [];
+  skeleton.children = skeleton.children.map((node) => {
+    const file = join(partsDir, `${node.id}.json`);
+    if (!existsSync(file)) {
+      if (node.kind !== "module" && node.kind !== "actor") stubs.push(node.id);
+      return node;
+    }
+    let part;
+    try {
+      part = JSON.parse(readFileSync(file, "utf8"));
+    } catch (e) {
+      problems.push(`${file} is not valid JSON: ${e.message}`);
+      return node;
+    }
+    if (part.id !== node.id) {
+      problems.push(`${file} has id "${part.id}" but should have "${node.id}"`);
+      return node;
+    }
+    if (part.kind === "module" || part.kind === "actor") {
+      problems.push(`${file} is a ${part.kind}; a part replaces a system, feature or step`);
+      return node;
+    }
+    replaced.push(node.id);
+    return part;
+  });
+  if (problems.length) return { code: 1, output: problems.map((p) => `error ${p}`).join("\n") };
+  writeFileSync(outFile, JSON.stringify(skeleton, null, 2) + "\n");
+  const tail = stubs.length ? `
+warning no part found for: ${stubs.join(", ")} (left as they are in the skeleton)` : "";
+  return { code: 0, output: `assembled ${outFile}: replaced ${replaced.length} node${replaced.length === 1 ? "" : "s"} (${replaced.join(", ") || "none"}).${tail}` };
+}
+
+// src/hook.ts
+import { execFileSync as execFileSync2 } from "child_process";
+import { createHash as createHash2 } from "crypto";
+
+// src/files.ts
+import { createHash } from "crypto";
+import { execFileSync } from "child_process";
+import { readdirSync, readFileSync as readFileSync2, statSync } from "fs";
+import { join as join2, posix, relative, resolve, sep } from "path";
+var SOURCE = /\.(tsx?|jsx?|mjs|cjs|mts|cts|py|rb|go|rs|java|kt|swift|php|cs|c|cc|cpp|h|hpp|dart|ex|exs|scala|lua|vue|svelte|astro|html|ejs|hbs|sql|prisma|graphql|gql|proto|sh)$/i;
+var NOT_LOGIC = /(^|\/)(node_modules|vendor|dist|build|out|target|coverage|__pycache__|__tests__|__mocks__|tests?|e2e|fixtures|venv|flowlens)\/|(^|\/)\.[^/]+\/|\.(test|spec|stories|min|config|d)\.[a-z]+$|(^|\/)(test_[^/]*|[^/]*_test|conftest)\.[a-z]+$/i;
+var isSource = (path) => SOURCE.test(path) && !NOT_LOGIC.test(path);
+var tidy = (path) => posix.normalize(path.split(sep).join("/")).replace(/^\.\//, "").replace(/\/$/, "");
+function sourceFiles(root) {
+  let all;
+  try {
+    all = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0");
+  } catch {
+    all = [];
+    const walk = (dir) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join2(dir, entry.name), path = tidy(relative(root, full));
+        if (entry.isDirectory()) {
+          if (!NOT_LOGIC.test(`${path}/`)) walk(full);
+        } else if (entry.isFile()) all.push(path);
+      }
+    };
+    walk(root);
+  }
+  return [...new Set(all)].filter(isSource).sort();
+}
+function fingerprint(root, path) {
+  const full = resolve(root, path);
+  if (full !== root && !full.startsWith(root + sep)) return null;
+  const hash = createHash("sha256");
+  try {
+    if (statSync(full).isDirectory()) {
+      const inside = readdirSync(full).sort().filter((name) => name !== "node_modules" && !name.startsWith("."));
+      inside.forEach((name) => hash.update(`${name}:${fingerprint(root, join2(path, name))}
+`));
+    } else hash.update(readFileSync2(full, "latin1").replace(/[ \t\r]+$/gm, "").replace(/\n{2,}/g, "\n").trim());
+  } catch {
+    return null;
+  }
+  return hash.digest("hex").slice(0, 12);
+}
+function changedAt(root, path) {
+  try {
+    return statSync(resolve(root, path)).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+
+// src/project.ts
+import { existsSync as existsSync2, mkdirSync, readFileSync as readFileSync3, renameSync, writeFileSync as writeFileSync2 } from "fs";
+import { basename, dirname, join as join3, resolve as resolve2 } from "path";
+var MAP_DIR = "flowlens";
+var PRIVATE_DIR = ".flowlens";
+var paths = (root) => ({
+  map: join3(root, MAP_DIR, "map.json"),
+  files: join3(root, MAP_DIR, "files.json"),
+  picture: join3(root, MAP_DIR, "map.svg"),
+  readme: join3(root, MAP_DIR, "README.md"),
+  settings: join3(root, MAP_DIR, "settings.json"),
+  findings: join3(root, PRIVATE_DIR, "findings.json"),
+  asked: join3(root, PRIVATE_DIR, "asked.json"),
+  ignore: join3(root, PRIVATE_DIR, ".gitignore")
+});
+function projectRoot(file) {
+  const dir = dirname(resolve2(file)), saved = basename(dir) === MAP_DIR && basename(file) === "map.json";
+  return saved || basename(dir) === PRIVATE_DIR ? dirname(dir) : dir;
+}
+var isSavedMap = (file) => resolve2(file) === paths(projectRoot(file)).map;
+function findProject(from) {
+  for (let dir = resolve2(from); ; dir = dirname(dir)) {
+    if (existsSync2(paths(dir).map)) return dir;
+    if (dir === dirname(dir)) return null;
+  }
+}
+function readJson(file) {
+  try {
+    return JSON.parse(readFileSync3(file, "utf8"));
+  } catch {
+    return void 0;
+  }
+}
+function writeFile(file, content) {
+  mkdirSync(dirname(file), { recursive: true });
+  const temp = `${file}.${process.pid}.tmp`;
+  writeFileSync2(temp, content);
+  renameSync(temp, file);
+}
+var writeJson = (file, value) => writeFile(file, `${JSON.stringify(value, null, 2)}
+`);
+function readFindings(root) {
+  const saved = readJson(paths(root).findings);
+  return Array.isArray(saved?.findings) ? saved.findings : [];
+}
+function allNodes(doc) {
+  const out = [];
+  const walk = (nodes) => nodes.forEach((n) => {
+    out.push(n);
+    if (n.kind !== "module" && n.kind !== "actor") walk(n.children ?? []);
+  });
+  walk(doc.children);
+  return out;
+}
+var filesOf = (node) => node.kind === "actor" ? [] : node.files ?? [];
+function readMap(file) {
+  const map = JSON.parse(readFileSync3(file, "utf8"));
+  if (!isSavedMap(file) || !Array.isArray(map?.children)) return map;
+  const ids = new Set(allNodes(map).map((n) => n.id));
+  return { ...map, vulnerabilities: readFindings(projectRoot(file)).filter((f) => ids.has(f.nodeId)).map(({ seen: _, ...f }) => f) };
+}
+
+// src/status.ts
+import { posix as posix2 } from "path";
 
 // ../schema/src/icons.ts
 var ICONS = [
@@ -4127,6 +4288,7 @@ var NodeSchema = external_exports.lazy(
     external_exports.object({
       ...baseShape,
       kind: external_exports.enum(["system", "feature", "step"]),
+      files: external_exports.array(external_exports.string().min(1)).min(1).optional(),
       children: external_exports.array(NodeSchema).min(2).max(9).optional(),
       edges: external_exports.array(EdgeSchema).optional(),
       quiz: external_exports.array(QuizQuestionSchema).max(5).optional()
@@ -4145,7 +4307,8 @@ var FlowDocumentSchema = external_exports.object({
   children: external_exports.array(NodeSchema).min(2).max(30),
   edges: external_exports.array(EdgeSchema),
   quiz: external_exports.array(QuizQuestionSchema).min(2).max(5),
-  vulnerabilities: external_exports.array(VulnerabilitySchema),
+  // Left out of the map that is saved in the repo. Findings live in a private file beside it.
+  vulnerabilities: external_exports.array(VulnerabilitySchema).default([]),
   notMapped: external_exports.array(external_exports.object({ name: text(120), reason: text(200) }).strict()).max(30).optional()
 }).strict();
 
@@ -4254,7 +4417,7 @@ function crossCheck(doc) {
   const issues = [];
   const seen = /* @__PURE__ */ new Map();
   const nodeIds = /* @__PURE__ */ new Set();
-  const allNodes = [];
+  const allNodes2 = [];
   const claim = (id, path) => {
     const prev = seen.get(id);
     if (prev) issues.push({ level: "error", path, message: `duplicate id "${id}" (also used at ${prev})` });
@@ -4274,10 +4437,12 @@ function crossCheck(doc) {
       const p = `${path}.children[${i}]`;
       claim(n.id, p);
       nodeIds.add(n.id);
-      allNodes.push({ node: n, path: p });
+      allNodes2.push({ node: n, path: p });
       Object.values(n.inspector).forEach((t) => checkText(t, `${p}.inspector`, issues));
       checkText(n.label, `${p}.label`, issues);
       if (n.kind === "module" || n.kind === "actor") return;
+      if (!n.children && !n.files)
+        issues.push({ level: "warning", path: p, message: `"${n.id}" has nothing inside and names no files, so nobody can tell when it is out of date; add the files it stands for` });
       if (n.children) {
         if (!n.edges || n.edges.length === 0)
           issues.push({ level: "error", path: p, message: `"${n.id}" has children but no edges between them` });
@@ -4288,7 +4453,7 @@ function crossCheck(doc) {
     });
   };
   walkScope(doc, "$", 1);
-  checkFiller(allNodes, issues);
+  checkFiller(allNodes2, issues);
   doc.vulnerabilities.forEach((v, i) => {
     const p = `$.vulnerabilities[${i}]`;
     claim(v.id, p);
@@ -4297,13 +4462,13 @@ function crossCheck(doc) {
     [v.title, v.whatIsWrong, v.whyDangerous, v.howToFix].forEach((t) => checkText(t, p, issues));
   });
   const questions = [];
-  const collect = (scope) => {
+  const collect2 = (scope) => {
     questions.push(...scope.quiz ?? []);
     (scope.children ?? []).forEach((c) => {
-      if (c.kind !== "module" && c.kind !== "actor") collect(c);
+      if (c.kind !== "module" && c.kind !== "actor") collect2(c);
     });
   };
-  collect(doc);
+  collect2(doc);
   const longest = questions.filter(answerIsLongest);
   if (questions.length >= 6 && longest.length / questions.length > 0.5)
     issues.push({ level: "warning", path: "$.quiz", message: `the right answer is the longest option in ${longest.length} of ${questions.length} questions, so the quiz can be passed by picking the longest; make the wrong options as long and detailed as the right one (${longest.map((q) => q.id).join(", ")})` });
@@ -4330,7 +4495,530 @@ function validateFlow(input) {
   return { ok: errors.length === 0, viewable: errors.every((i) => i.quality), doc: parsed.data, issues };
 }
 
+// src/status.ts
+function readMade(root) {
+  const made = readJson(paths(root).files);
+  return made && typeof made.parts === "object" && typeof made.others === "object" ? made : null;
+}
+var listOthers = (made) => Object.entries(made.others).flatMap(([dir, names]) => names.map((n) => posix2.join(dir, n)));
+function coveredBy(doc) {
+  const named = new Set(allNodes(doc).flatMap(filesOf).map(tidy));
+  return (path) => {
+    for (let p = path; p !== "."; p = posix2.dirname(p)) if (named.has(p)) return true;
+    return named.has(".");
+  };
+}
+function getStatus(root, doc) {
+  const made = readMade(root);
+  if (!made) return null;
+  const cache = /* @__PURE__ */ new Map();
+  const now = (file) => {
+    if (!cache.has(file)) cache.set(file, fingerprint(root, file));
+    return cache.get(file);
+  };
+  const parts = allNodes(doc).flatMap((node) => {
+    const before = made.parts[node.id] ?? {}, files = filesOf(node);
+    const gone = files.filter((f) => now(f) === null && before[f] !== "missing");
+    const changed = files.filter((f) => now(f) !== null && now(f) !== before[f]);
+    return gone.length + changed.length ? [{ id: node.id, label: node.label, changed, gone }] : [];
+  });
+  const covered = coveredBy(doc), known = new Set(listOthers(made));
+  return {
+    parts,
+    newFiles: sourceFiles(root).filter((f) => !known.has(f) && !covered(f) && now(f) !== null),
+    findings: readFindings(root).filter((f) => Object.entries(f.seen ?? {}).some(([file, was]) => (now(file) ?? "missing") !== was)).map((f) => f.id)
+  };
+}
+var count = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+var isCurrent = (s) => !s.parts.length && !s.newFiles.length;
+function headline(s) {
+  const said = [s.parts.length && `${count(s.parts.length, "part")} out of date`, s.newFiles.length && `${count(s.newFiles.length, "new file")} not on the map`].filter(Boolean);
+  return said.length ? said.join(", ") : "Up to date";
+}
+function describe(s, most = Infinity) {
+  const list = (names, more = 20) => names.slice(0, more).join(", ") + (names.length > more ? ` and ${names.length - more} more` : "");
+  const lines = s.parts.slice(0, most).map((p) => `- ${p.id} (${p.label}): ${[p.changed.length && `${list(p.changed)} changed`, p.gone.length && `${list(p.gone)} no longer exists`].filter(Boolean).join("; ")}`);
+  if (s.parts.length > most) lines.push(`- and ${s.parts.length - most} more`);
+  if (s.newFiles.length) lines.push(`- new files that no part covers: ${list(s.newFiles)}`);
+  return lines.join("\n");
+}
+function readSaved(root) {
+  const json = readJson(paths(root).map);
+  if (json === void 0) return { problem: `cannot read ${paths(root).map}. If git left conflict marks in the flowlens folder, keep one side of every file in it, then run flowlens status` };
+  const r = validateFlow(json);
+  return r.doc && r.viewable ? { doc: r.doc } : { problem: `${paths(root).map} is not valid. Run flowlens validate to see why` };
+}
+function runStatus(root, asJson) {
+  const saved = readSaved(root);
+  if ("problem" in saved) return { code: 1, output: `error ${saved.problem}` };
+  const status = getStatus(root, saved.doc);
+  if (!status) return { code: 1, output: `error ${paths(root).files} is missing or broken, so there is nothing to compare the code with. Bring it back from git, or make a new map` };
+  if (asJson) return { code: 0, output: JSON.stringify(status, null, 2) };
+  const old = status.findings.length ? `
+${count(status.findings.length, "security finding")} may be out of date: ${status.findings.join(", ")}` : "";
+  return { code: 0, output: `${headline(status)}.${isCurrent(status) ? "" : `
+${describe(status)}`}${old}` };
+}
+
+// src/hook.ts
+var WHEN = ["each-reply", "on-commit", "off"];
+var readWhen = (root) => {
+  const set = readJson(paths(root).settings)?.update;
+  return set && WHEN.includes(set) ? set : "each-reply";
+};
+function runAuto(root, when) {
+  if (when === void 0) return { code: 0, output: `The map is updated: ${readWhen(root)}. Choose from ${WHEN.join(", ")}.` };
+  if (!WHEN.includes(when)) return { code: 1, output: `error "${when}" is not a choice. Use ${WHEN.join(", ")}.` };
+  writeJson(paths(root).settings, { update: when });
+  return { code: 0, output: { "each-reply": "Claude will update the map after a reply that changes mapped code.", "on-commit": "Claude will update the map once changed code has been committed.", off: "Claude will only update the map when asked." }[when] };
+}
+var MOST = 6;
+function committedOnly(root, s) {
+  let dirty;
+  try {
+    const top = execFileSync2("git", ["rev-parse", "--show-prefix"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    dirty = new Set(execFileSync2("git", ["status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "."], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean).map((l) => l.slice(3)).map((p) => p.startsWith(top) ? p.slice(top.length) : p));
+  } catch {
+    return { parts: [], newFiles: [], findings: [] };
+  }
+  const inFolder = (f) => dirty.has(f) || [...dirty].some((d) => d.startsWith(`${f}/`));
+  return { ...s, parts: s.parts.filter((p) => ![...p.changed, ...p.gone].some(inFolder)), newFiles: s.newFiles.filter((f) => !dirty.has(f)) };
+}
+function runHook(stdin) {
+  let event;
+  try {
+    event = JSON.parse(stdin);
+  } catch {
+    return "";
+  }
+  if (!event || event.stop_hook_active || event.permission_mode === "plan") return "";
+  const root = findProject(event.cwd ?? process.cwd());
+  if (!root) return "";
+  const when = readWhen(root), saved = when === "off" ? null : readSaved(root);
+  if (!saved || "problem" in saved) return "";
+  let status = getStatus(root, saved.doc);
+  if (status && when === "on-commit") status = committedOnly(root, status);
+  if (!status || isCurrent(status)) return "";
+  const files = [.../* @__PURE__ */ new Set([...status.parts.flatMap((p) => [...p.changed, ...p.gone]), ...status.newFiles])].sort();
+  const state = createHash2("sha256").update(files.map((f) => `${f}:${fingerprint(root, f)}`).join("\n")).digest("hex").slice(0, 12);
+  if (readJson(paths(root).asked)?.state === state) return "";
+  writeFile(paths(root).ignore, "*\n");
+  writeJson(paths(root).asked, { state });
+  const big = status.parts.length > MOST || status.newFiles.length > MOST * 3;
+  const say = big ? `The flowlens map of this project is behind the code: ${status.parts.length} parts are out of date and ${status.newFiles.length} new files are not on it. That is a lot at once, so do not update it now. Tell the user in one sentence, and that they can type /flowlens:update when they want it done.` : `The code behind the flowlens map of this project changed:
+${describe(status)}
+Bring the map up to date now with the flowlens:update skill. Then finish with one short sentence saying what changed on the map. Do not repeat your last answer.`;
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: "Stop", additionalContext: say } });
+}
+
+// src/patch.ts
+import { readFileSync as readFileSync6 } from "fs";
+
+// src/save.ts
+import { execFileSync as execFileSync3 } from "child_process";
+import { readFileSync as readFileSync5 } from "fs";
+import { posix as posix3, relative as relative2 } from "path";
+
+// ../viewer/src/icons/shapes.ts
+var ICON_SHAPES = {
+  user: '<circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />',
+  screen: '<rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" />',
+  api: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 5l-4 14" />',
+  service: '<rect x="3" y="4" width="18" height="6" rx="1.5" /><rect x="3" y="14" width="18" height="6" rx="1.5" /><path d="M7 7h.01M7 17h.01" />',
+  "ai-model": '<path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />',
+  database: '<ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />',
+  storage: '<path d="M3 8l2-4h14l2 4v11a1 1 0 01-1 1H4a1 1 0 01-1-1z" /><path d="M3 8h18M10 12h4" />',
+  auth: '<rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 018 0v4" />',
+  "external-api": '<path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5" />',
+  "file-module": '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z" /><path d="M14 3v5h5" />',
+  decision: '<path d="M12 3l9 9-9 9-9-9z" />',
+  webhook: '<circle cx="7" cy="17" r="3" /><circle cx="17" cy="17" r="3" /><circle cx="12" cy="6" r="3" /><path d="M12 9l-4 5M10 17h4M14 9l3 5" />',
+  queue: '<rect x="3" y="7" width="5" height="10" rx="1" /><rect x="10" y="7" width="5" height="10" rx="1" /><path d="M18 9l3 3-3 3" />',
+  job: '<circle cx="12" cy="13" r="8" /><path d="M12 9v4l3 2M9 2h6" />',
+  config: '<circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" />'
+};
+
+// ../viewer/src/map/geometry.ts
+var TAU = Math.PI * 2;
+var rad = (deg) => (deg - 90) * Math.PI / 180;
+var onCircle = (r, deg) => ({ x: Math.cos(rad(deg)) * r, y: Math.sin(rad(deg)) * r });
+var distance = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+var xy = (p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+var arc = (r, from, to) => `M${xy(onCircle(r, from))}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${xy(onCircle(r, to))}`;
+var dialMarks = (r, count2, length, every, long) => Array.from({ length: count2 }, (_, i) => {
+  const deg = i * 360 / count2;
+  return `M${xy(onCircle(r, deg))}L${xy(onCircle(r - (i % every ? length : long), deg))}`;
+}).join("");
+function segments(r, count2) {
+  if (count2 < 2) return [];
+  const gap = Math.min(9, 80 / count2);
+  return Array.from({ length: count2 }, (_, i) => arc(r, i * 360 / count2 + gap / 2, (i + 1) * 360 / count2 - gap / 2));
+}
+function arrowHead(a, b, length, halfWidth) {
+  const l = distance(a, b) || 1, ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
+  const back = { x: b.x - ux * length, y: b.y - uy * length };
+  return `M${xy(b)}L${xy({ x: back.x - uy * halfWidth, y: back.y + ux * halfWidth })}L${xy({ x: back.x + uy * halfWidth, y: back.y - ux * halfWidth })}Z`;
+}
+
+// ../viewer/src/map/layout.ts
+var FOLD_ABOVE = 14;
+var RING_PART = 38;
+var isFold = (id) => id.startsWith("more:");
+function graphOf(nodes, edges) {
+  const degree = {}, near = {};
+  nodes.forEach((n) => {
+    degree[n.id] = 0;
+    near[n.id] = /* @__PURE__ */ new Set();
+  });
+  edges.forEach((e) => {
+    if (e.from === e.to) return;
+    degree[e.from]++;
+    degree[e.to]++;
+    near[e.from].add(e.to);
+    near[e.to].add(e.from);
+  });
+  return { nodes, edges, degree, near, ranked: [...nodes].sort((a, b) => degree[b.id] - degree[a.id]) };
+}
+function layoutMap(nodes, edges) {
+  const g = graphOf(nodes, edges);
+  return nodes.length > FOLD_ABOVE ? layoutLarge(g) : layoutRings(g);
+}
+function layoutRings(g) {
+  const most = g.degree[g.ranked[0].id], busiest = g.ranked.filter((n) => g.degree[n.id] >= Math.max(1, most - 1)).slice(0, 4);
+  return (busiest.length ? busiest : g.ranked.slice(0, 1)).map((n) => ringsAround(g, n.id)).sort((a, b) => a.cost - b.cost)[0].layout;
+}
+function ringsAround(g, hub) {
+  const kids = { [hub]: [] }, level = { [hub]: 0 }, queue = [hub];
+  for (const id of queue)
+    [...g.near[id]].sort((a, b) => g.degree[b] - g.degree[a]).forEach((next) => {
+      if (level[next] !== void 0) return;
+      level[next] = level[id] + 1;
+      kids[id].push(next);
+      kids[next] = [];
+      queue.push(next);
+    });
+  g.nodes.forEach((n) => {
+    if (level[n.id] === void 0) {
+      level[n.id] = 1;
+      kids[hub].push(n.id);
+      kids[n.id] = [];
+    }
+  });
+  const leaves = (id) => kids[id].length ? kids[id].reduce((s, k) => s + leaves(k), 0) : 1;
+  const weight = (id) => leaves(id) ** 0.8, angle = {};
+  const spread = (id, from, to) => {
+    angle[id] = (from + to) / 2;
+    const all = kids[id].reduce((s, k) => s + weight(k), 0);
+    let at = from;
+    kids[id].forEach((k) => {
+      const end = at + (to - from) * weight(k) / all;
+      spread(k, at, end);
+      at = end;
+    });
+  };
+  spread(hub, 0, 360);
+  const first = g.nodes.find((n) => n.kind === "actor" && n.id !== hub) ?? g.nodes.find((n) => n.id !== hub);
+  const turn = first ? 270 - angle[first.id] : 0;
+  const depth = Math.max(...Object.values(level)), pad = 92, radius = [0];
+  for (let i = 1; i <= depth; i++) {
+    const seats2 = g.nodes.filter((n) => level[n.id] === i).length;
+    const step = depth < 3 ? 176 : seats2 < 3 && i > 1 ? 112 : 146;
+    radius[i] = Math.max(radius[i - 1] + step, seats2 * 150 / TAU);
+  }
+  const orbits = radius.slice(1);
+  const seats = g.nodes.filter((n) => n.id !== hub).map((n) => ({ id: n.id, r: radius[level[n.id]], deg: angle[n.id] + turn }));
+  const tangled = untangle(seats, hub, g.edges, first?.id);
+  const layout = {
+    hub,
+    folds: [],
+    bends: usualBends(g.edges, hub),
+    size: RING_PART,
+    orbits,
+    ring: radius[depth] + pad,
+    discs: [...orbits.map((r) => r + pad).reverse(), pad],
+    places: { [hub]: { x: 0, y: 0 }, ...Object.fromEntries(seats.map((s) => [s.id, onCircle(s.r, s.deg)])) }
+  };
+  return { layout, cost: tangled + depth * 6 - g.degree[hub] };
+}
+function untangle(seats, hub, edges, fixed) {
+  const lines = edges.filter((e) => e.from !== e.to), bends = usualBends(edges, hub), tidy2 = seats.map((s) => s.deg);
+  const cost = () => {
+    const at = { [hub]: { x: 0, y: 0 } };
+    seats.forEach((s) => {
+      at[s.id] = onCircle(s.r, s.deg);
+    });
+    const all = Object.entries(at);
+    let c = 0;
+    seats.forEach((s, i) => {
+      c += Math.abs(s.deg - tidy2[i]) * 0.02;
+    });
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) c += Math.max(0, 140 - distance(all[i][1], all[j][1])) * 0.5;
+    const drawn = lines.map((e) => drawLine(at[e.from], at[e.to], { startGap: RING_PART, endGap: RING_PART, ...bends[e.id] }).points.filter((_, i) => i % 3 === 0));
+    lines.forEach((e, i) => all.forEach(([id, p]) => {
+      if (id === e.from || id === e.to) return;
+      const gap = Math.min(...drawn[i].map((q) => distance(p, q)));
+      if (gap < RING_PART + 16) c += 40 + (RING_PART + 16 - gap) * 0.2;
+    }));
+    for (let i = 0; i < drawn.length; i++) for (let j = i + 1; j < drawn.length; j++) if (cross(drawn[i], drawn[j])) c += 3;
+    return c;
+  };
+  let best = cost();
+  const keepIfBetter = (undo) => {
+    const c = cost();
+    if (c < best - 1e-6) {
+      best = c;
+      return true;
+    }
+    undo();
+    return false;
+  };
+  for (let round = 0, better = true; better && round < 8; round++) {
+    better = false;
+    seats.forEach((s, i) => {
+      if (s.id === fixed) return;
+      for (const by of [-150, -100, -60, -35, -20, -10, 10, 20, 35, 60, 100, 150, 180]) {
+        const was = s.deg;
+        s.deg += by;
+        if (keepIfBetter(() => {
+          s.deg = was;
+        })) better = true;
+      }
+      seats.slice(i + 1).forEach((o) => {
+        if (o.id === fixed) return;
+        const a = s.deg, b = o.deg;
+        s.deg = b;
+        o.deg = a;
+        if (keepIfBetter(() => {
+          s.deg = a;
+          o.deg = b;
+        })) better = true;
+      });
+    });
+  }
+  return best;
+}
+function cross(a, b) {
+  const side = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  for (let i = 1; i < a.length; i++) for (let j = 1; j < b.length; j++) {
+    const [p, q, r, s] = [a[i - 1], a[i], b[j - 1], b[j]];
+    if (side(p, q, r) * side(p, q, s) < 0 && side(r, s, p) * side(r, s, q) < 0) return true;
+  }
+  return false;
+}
+function layoutLarge(g) {
+  const { degree, near } = g, hub = g.ranked[0].id, others = g.ranked.filter((n) => n.id !== hub);
+  const mains = others.filter((n) => n.kind === "actor" && n.icon === "user" || degree[n.id] >= 4);
+  for (const n of others) if (mains.length < 7 && !mains.includes(n) && degree[n.id] >= 3) mains.push(n);
+  for (const n of others) if (mains.length < 4 && !mains.includes(n)) mains.push(n);
+  const home = Object.fromEntries(mains.map((n) => [n.id, n.id]));
+  let left = others.filter((n) => !home[n.id]);
+  while (left.length) {
+    const found = left.flatMap((n) => {
+      const via = [...near[n.id]].filter((q) => q !== hub && home[q]).map((q) => home[q]).sort((a, b) => degree[a] - degree[b])[0];
+      return via ? [[n.id, via]] : [];
+    });
+    if (!found.length) break;
+    found.forEach(([id, main2]) => {
+      home[id] = main2;
+    });
+    left = left.filter((n) => !home[n.id]);
+  }
+  let groups = mains.map((m) => ({ main: m.id, parts: others.filter((n) => n.id !== m.id && home[n.id] === m.id).map((n) => n.id) }));
+  left.splice(0, Math.max(0, 10 - groups.length)).forEach((n) => groups.push({ main: n.id, parts: [] }));
+  left.forEach((n) => {
+    [...groups].sort((a, b) => a.parts.length - b.parts.length)[0].parts.push(n.id);
+  });
+  groups = seatNeighboursTogether(groups, g.edges);
+  const byId = new Map(g.nodes.map((n) => [n.id, n]));
+  const first = Math.max(0, groups.findIndex((x) => byId.get(x.main).icon === "user"));
+  groups = [...groups.slice(first), ...groups.slice(0, first)];
+  const width = groups.map((x) => 1.5 + x.parts.length * 0.42), sum = width.reduce((a, b) => a + b, 0);
+  const places = { [hub]: { x: 0, y: 0 } }, angle = {}, folds = [];
+  let at = 270 - width[0] / sum * 180;
+  groups.forEach((x, i) => {
+    const span = 360 * width[i] / sum, middle = at + span / 2, off = x.parts.length === 1 ? 9 : 0;
+    at += span;
+    angle[x.main] = middle - off;
+    places[x.main] = onCircle(258, middle - off);
+    if (!x.parts.length) return;
+    const lean = (id) => [...near[id]].reduce((s, q) => angle[q] === void 0 ? s : s + ((angle[q] - middle + 540) % 360 - 180), 0);
+    const parts = [...x.parts].sort((a, b) => lean(a) - lean(b)), step = span / parts.length;
+    parts.forEach((id, j) => {
+      angle[id] = middle - span / 2 + step * (j + 0.5) + off;
+      places[id] = onCircle(parts.length < 2 || j % 2 ? 376 : 448, angle[id]);
+    });
+    if (parts.length > 1) folds.push({ id: `more:${x.main}`, main: x.main, parts, ...onCircle(366, middle) });
+  });
+  return { hub, places, folds, bends: clearBends(g.edges, hub, places), size: 24, ring: 500, orbits: [258, 376, 448], discs: [500, 317, 118] };
+}
+function clearBends(edges, hub, places) {
+  const all = Object.entries(places), usual = usualBends(edges, hub);
+  return Object.fromEntries(edges.map((e) => {
+    const { turn } = usual[e.id], pulls = e.from === hub || e.to === hub ? [0] : [0.2, 0.1, 0.35, 0.5, 0.7, -0.15, -0.3];
+    const ways = [...pulls.map((pull) => ({ pull, turn })), ...[1, -1, 1.6, -1.6].map((by) => ({ pull: 0, turn: turn + by }))];
+    const hits = (bend) => {
+      const { points } = drawLine(places[e.from], places[e.to], { startGap: 30, endGap: 30, ...bend });
+      return all.filter(([id, p]) => id !== e.from && id !== e.to && points.some((q) => distance(p, q) < 38)).length;
+    };
+    return [e.id, ways.map((bend) => ({ bend, hits: hits(bend) })).sort((a, b) => a.hits - b.hits)[0].bend];
+  }));
+}
+function seatNeighboursTogether(groups, edges) {
+  const groupOf = {}, talk = groups.map(() => groups.map(() => 0)), n = groups.length;
+  groups.forEach((x, i) => [x.main, ...x.parts].forEach((id) => {
+    groupOf[id] = i;
+  }));
+  edges.forEach((e) => {
+    const a = groupOf[e.from], b = groupOf[e.to];
+    if (a !== void 0 && b !== void 0 && a !== b) {
+      talk[a][b]++;
+      talk[b][a]++;
+    }
+  });
+  const cost = (order2) => {
+    let c = 0;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) c += talk[order2[i]][order2[j]] * Math.min(j - i, n - j + i) ** 1.5;
+    return c;
+  };
+  let order = groups.map((_, i) => i), best = cost(order);
+  for (let better = true; better; ) {
+    better = false;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const next = [...order];
+      [next[i], next[j]] = [next[j], next[i]];
+      const c = cost(next);
+      if (c < best - 1e-9) {
+        order = next;
+        best = c;
+        better = true;
+      }
+    }
+  }
+  return order.map((i) => groups[i]);
+}
+function usualBends(edges, hub) {
+  const seen = {};
+  return Object.fromEntries(edges.map((e) => {
+    const pair = [e.from, e.to].sort().join(" "), turn = seen[pair] = (seen[pair] ?? -1) + 1;
+    return [e.id, { turn, pull: e.from === hub || e.to === hub ? 0 : 0.34 }];
+  }));
+}
+function drawLine(a, b, o) {
+  if (a.x === b.x && a.y === b.y) return drawLoop(a, o.startGap);
+  const pull = o.pull * Math.min(1, Math.max(0, (distance(a, b) - 60) / 180)), bend = o.turn ? 0.2 * o.turn : o.pull ? 0 : 0.08;
+  const c = {
+    x: (a.x + b.x) / 2 * (1 - pull) - (b.y - a.y) * bend,
+    y: (a.y + b.y) / 2 * (1 - pull) + (b.x - a.x) * bend
+  };
+  const cut = (p, gap) => {
+    const l = distance(p, c) || 1;
+    return { x: p.x + (c.x - p.x) / l * gap, y: p.y + (c.y - p.y) / l * gap };
+  };
+  const s = cut(a, o.startGap), t = cut(b, o.endGap);
+  const points = Array.from({ length: 25 }, (_, i) => {
+    const q = i / 24, u = 1 - q;
+    return { x: u * u * s.x + 2 * q * u * c.x + q * q * t.x, y: u * u * s.y + 2 * q * u * c.y + q * q * t.y };
+  });
+  return { path: `M${xy(s)}Q${xy(c)} ${xy(t)}`, points };
+}
+function drawLoop(p, gap) {
+  const s = { x: p.x + gap * 0.5, y: p.y - gap * 0.87 }, t = { x: p.x + gap * 0.98, y: p.y + gap * 0.17 };
+  const c1 = { x: p.x + gap * 1.1, y: p.y - gap * 2.1 }, c2 = { x: p.x + gap * 2.4, y: p.y - gap * 0.4 };
+  const points = Array.from({ length: 25 }, (_, i) => {
+    const q = i / 24, u = 1 - q, k = [u ** 3, 3 * u * u * q, 3 * u * q * q, q ** 3];
+    return { x: k[0] * s.x + k[1] * c1.x + k[2] * c2.x + k[3] * t.x, y: k[0] * s.y + k[1] * c1.y + k[2] * c2.y + k[3] * t.y };
+  });
+  return { path: `M${xy(s)}C${xy(c1)} ${xy(c2)} ${xy(t)}`, points };
+}
+
+// ../viewer/src/map/text.ts
+function wrap(text2, max) {
+  const lines = [];
+  for (const word of text2.split(" ")) {
+    const last = lines[lines.length - 1];
+    if (last !== void 0 && `${last} ${word}`.length <= max) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  return lines;
+}
+
+// ../viewer/src/picture.ts
+var overlap = (a, b) => Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
+var escape = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+var n1 = (n) => n.toFixed(1);
+var FONT = 15;
+var LINE = 18;
+function drawPicture(nodes, edges, title) {
+  const layout = layoutMap(nodes, edges), { hub, places, folds, size } = layout, big = nodes.length > FOLD_ABOVE;
+  const ring = big ? layout.ring - 45 : layout.ring, discs = layout.discs.map((r) => Math.min(r, ring));
+  const rim = Math.max(24, ring * 0.07), half = ring + rim + 28;
+  const foldOf = new Map(folds.flatMap((f) => f.parts.map((id) => [id, f])));
+  const seat = (id) => foldOf.get(id)?.id ?? id;
+  const at = (id) => folds.find((f) => f.id === id) ?? places[id];
+  const scale = (id) => id === hub ? big ? 1.6 : 1 : big ? 1.24 : 1, radius = (id) => isFold(id) ? 17 : size * scale(id);
+  const drawn = /* @__PURE__ */ new Set(), points = [];
+  const lines = edges.flatMap((e) => {
+    const from = seat(e.from), to = seat(e.to), key = `${from}>${to}`;
+    if ((isFold(from) || isFold(to)) && (from === to || drawn.has(key))) return [];
+    drawn.add(key);
+    const l = drawLine(at(from), at(to), { startGap: radius(from) + 6, endGap: radius(to) + 6, ...layout.bends[e.id] });
+    points.push(...l.points);
+    const long = l.points.reduce((sum, p, i) => sum + (i ? distance(l.points[i - 1], p) : 0), 0), seconds = Math.max(1.5, long / 44);
+    return [`<path class="wire" d="${l.path}"${e.style === "async" ? ' stroke-dasharray="4 5"' : ""}/><path class="tip" d="${arrowHead(l.points[21], l.points[24], 8, 4)}"/><circle class="run" r="${big ? 3 : 4}"><animateMotion dur="${n1(seconds)}s" repeatCount="indefinite" path="${l.path}"/></circle>`];
+  });
+  const shown = nodes.filter((n) => !foldOf.has(n.id)), icon = Math.round(size * 0.74);
+  const parts = shown.map((n) => {
+    const p = places[n.id], inside = n.kind !== "module" && n.kind !== "actor" ? n.children?.length ?? 0 : 0;
+    return `<g class="${n.id === hub ? "part hub" : "part"}" transform="translate(${n1(p.x)} ${n1(p.y)}) scale(${scale(n.id)})"><circle class="face" r="${size}"/>` + segments(size, inside).map((d) => `<path class="rim" d="${d}"/>`).join("") + `<g class="icon" transform="translate(${-icon / 2} ${-icon / 2}) scale(${(icon / 24).toFixed(3)})">${ICON_SHAPES[n.icon]}</g></g>`;
+  });
+  const dots = folds.map((f) => `<g transform="translate(${n1(f.x)} ${n1(f.y)})"><circle class="fold" r="17"/><text y="5" text-anchor="middle">+${f.parts.length}</text></g>`);
+  const symbols = [...shown.map((n) => n.id), ...folds.map((f) => f.id)].map((id) => {
+    const p = at(id), r = radius(id) + 2;
+    return { id, box: [p.x - r, p.y - r, r * 2, r * 2] };
+  });
+  const names = [];
+  const labels = [...shown].sort((a, b) => Number(b.id === hub) - Number(a.id === hub)).map((n) => {
+    const p = places[n.id], r = radius(n.id), rows = wrap(n.label, 18), w = Math.max(...rows.map((t) => t.length)) * FONT * 0.56, h = rows.length * LINE;
+    const spots = [
+      [p.x - w / 2, p.y + r + 6, w, h],
+      [p.x - w / 2, p.y - r - 6 - h, w, h],
+      [p.x + r + 8, p.y - h / 2, w, h],
+      [p.x - r - 8 - w, p.y - h / 2, w, h],
+      ...[[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([sx, sy]) => [p.x + sx * r * 0.85 - (sx < 0 ? w : 0), p.y + sy * r * 0.85 - (sy < 0 ? h : 0), w, h])
+    ];
+    const cost = (b) => names.reduce((s, o) => s + overlap(b, o) * 10, 0) + symbols.reduce((s, o) => s + (o.id === n.id ? 0 : overlap(b, o.box) * 4), 0) + points.filter((q) => q.x > b[0] - 2 && q.x < b[0] + w + 2 && q.y > b[1] && q.y < b[1] + h).length * 30 + (Math.abs(b[0]) > half - 8 || Math.abs(b[0] + w) > half - 8 ? 1e5 : 0);
+    const best = spots.map((b) => ({ b, c: cost(b) })).sort((x2, y) => x2.c - y.c)[0].b;
+    names.push(best);
+    const x = n1(best[0] + w / 2);
+    return `<text class="name" text-anchor="middle">${rows.map((t, i) => `<tspan x="${x}" y="${n1(best[1] + LINE * (i + 0.76))}">${escape(t)}</tspan>`).join("")}</text>`;
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${[-half, -half, half * 2, half * 2].map(n1).join(" ")}" width="${Math.round(half * 2)}" role="img" aria-label="${escape(title)}">
+<title>${escape(title)}</title>
+<style>
+text { font: 500 ${FONT}px "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; fill: #1b2226; }
+.name { stroke: #f4f5f5; stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }
+.wire { fill: none; stroke: #78848b; stroke-width: 1.6; } .tip { fill: #78848b; } .run { fill: #0b6f6a; }
+.face { fill: #fff; stroke: #1b222617; } .rim { fill: none; stroke: #1b2226; stroke-width: 2.6; } .fold { fill: #dfe2e4; stroke: #1b222633; }
+.icon { fill: none; stroke: #1b2226; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.hub .face { fill: #1b2226; } .hub .icon { stroke: #fff; } .hub .rim { stroke: #fff; transform: scale(.9); }
+@media (prefers-reduced-motion: reduce) { .run { display: none; } }
+</style>
+<rect x="${n1(-half)}" y="${n1(-half)}" width="100%" height="100%" rx="24" fill="#d3d8db"/>
+${discs.map((r, i) => `<circle r="${n1(r)}" fill="${["#fdfdfc", "#f3f4f4", "#e9ebec", "#dfe2e4"][Math.min(3, discs.length - 1 - i)]}"/>`).join("")}
+${layout.orbits.filter((r) => r < ring - 30).map((r) => `<circle r="${n1(r)}" fill="none" stroke="#1b2226" stroke-opacity=".1" stroke-dasharray="2 5"/>`).join("")}
+<circle r="${n1(ring + rim / 2)}" fill="none" stroke="#dde1e3" stroke-width="${n1(rim)}"/><circle r="${n1(ring)}" fill="none" stroke="#1b2226" stroke-opacity=".16"/><circle r="${n1(ring + rim)}" fill="none" stroke="#1b2226" stroke-opacity=".16"/>
+<path d="${dialMarks(ring + rim, 180, rim * 0.22, 5, rim * 0.36)}" fill="none" stroke="#1b2226" stroke-opacity=".42"/>
+${lines.join("\n")}
+${dots.join("\n")}
+${parts.join("\n")}
+${labels.join("\n")}
+</svg>
+`;
+}
+
 // src/validate.ts
+import { readFileSync as readFileSync4, existsSync as existsSync3 } from "fs";
+import { resolve as resolvePath, isAbsolute } from "path";
 var useColor = !process.env.NO_COLOR && process.stdout.isTTY;
 var paint = (code) => (s) => useColor ? `\x1B[${code}m${s}\x1B[0m` : s;
 var red = paint(31);
@@ -4345,21 +5033,21 @@ function missingFileIssues(doc, root) {
   const issues = [];
   const check = (file, path) => {
     const full = isAbsolute(file) ? file : resolvePath(root, file);
-    if (!existsSync(full)) issues.push({ level: "warning", path, message: `file "${file}" not found (looked in ${root}); check the path` });
+    if (!existsSync3(full)) issues.push({ level: "warning", path, message: `file "${file}" not found (looked in ${root}); check the path` });
   };
   const walk = (nodes, path) => nodes.forEach((n, i) => {
     const p = `${path}.children[${i}]`;
-    if (n.kind === "module") n.files.forEach((f, j) => check(f, `${p}.files[${j}]`));
-    else if (n.kind !== "actor" && n.children) walk(n.children, p);
+    filesOf(n).forEach((f, j) => check(f, `${p}.files[${j}]`));
+    if (n.kind !== "module" && n.kind !== "actor" && n.children) walk(n.children, p);
   });
   walk(doc.children, "$");
   doc.vulnerabilities.forEach((v, i) => v.files.forEach((f, j) => check(f, `$.vulnerabilities[${i}].files[${j}]`)));
   return issues;
 }
-function runValidate(file, root = dirname(file)) {
+function runValidate(file, root = projectRoot(file)) {
   let raw;
   try {
-    raw = readFileSync(file, "utf8");
+    raw = readFileSync4(file, "utf8");
   } catch {
     return { code: 1, output: `${red("error")} cannot read ${file}`, viewable: false };
   }
@@ -4390,55 +5078,237 @@ ${yellow(`${warnings.length} warning${warnings.length === 1 ? "" : "s"}`)}. The 
   return { code: 0, viewable: true, output: `${green("OK")} ${file} is valid.${tail}` };
 }
 
-// src/assemble.ts
-import { readFileSync as readFileSync2, writeFileSync, existsSync as existsSync2 } from "fs";
-import { join } from "path";
-function runAssemble(skeletonFile, partsDir, outFile) {
-  let skeleton;
+// src/save.ts
+var record = (root, files) => Object.fromEntries(files.map((f) => [f, fingerprint(root, f) ?? "missing"]));
+function byFolder(files) {
+  const out = {};
+  [...new Set(files)].sort().forEach((f) => (out[posix3.dirname(f)] ??= []).push(posix3.basename(f)));
+  return out;
+}
+function madeAsText({ parts, others }) {
+  const block = (o) => {
+    const rows = Object.entries(o).map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)}`);
+    return rows.length ? `{
+${rows.join(",\n")}
+  }` : "{}";
+  };
+  return `{
+  "about": "Written by flowlens. It remembers which code the map was made from.",
+  "parts": ${block(parts)},
+  "others": ${block(others)}
+}
+`;
+}
+var TELLS = /\b(vulnerab\w*|exploit\w*|insecure\w*|attackers?|security (hole|flaw|issue|problem|bug)s?|(not|never|n't) (checked|check|verified|verify|validated|validate|protected)|no (auth\w*|check|validation|protection|permission check)|without (checking|verifying|validating|a check|logging in|signing in|permission)|(anyone|anybody|any user) (can|could|who|with))\b/i;
+function givesAway(doc, findings) {
+  const open = new Set(findings.map((f) => f.nodeId));
+  return allNodes(doc).filter((n) => open.has(n.id)).flatMap((n) => Object.entries(n.inspector).flatMap(([field, text2]) => {
+    const hit = text2.match(TELLS);
+    return hit ? [{ level: "warning", path: `${n.id}.${field}`, message: `says "${hit[0]}" about a part with an open security finding. This text can end up on GitHub, so say what the part does without pointing at the problem` }] : [];
+  }));
+}
+function writeMap(root, doc, made) {
+  const p = paths(root), { vulnerabilities: _, ...map } = doc;
+  writeJson(p.map, map);
+  writeFile(p.files, madeAsText(made));
+  writeFile(p.picture, drawPicture(doc.children, doc.edges, `Map of ${doc.project.name}`));
+  writeFile(p.readme, readmeFor(doc));
+}
+function writeFindings(root, findings) {
+  writeFile(paths(root).ignore, "*\n");
+  writeJson(paths(root).findings, { findings });
+}
+function trackedPrivately(root) {
   try {
-    skeleton = JSON.parse(readFileSync2(skeletonFile, "utf8"));
-  } catch (e) {
-    return { code: 1, output: `error cannot read the skeleton ${skeletonFile}: ${e.message}` };
+    return execFileSync3("git", ["ls-files", PRIVATE_DIR], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter(Boolean);
+  } catch {
+    return [];
   }
-  if (!Array.isArray(skeleton.children)) return { code: 1, output: "error the skeleton has no top-level children array" };
-  const problems = [];
-  const replaced = [];
-  const stubs = [];
-  skeleton.children = skeleton.children.map((node) => {
-    const file = join(partsDir, `${node.id}.json`);
-    if (!existsSync2(file)) {
-      if (node.kind !== "module" && node.kind !== "actor") stubs.push(node.id);
-      return node;
-    }
-    let part;
-    try {
-      part = JSON.parse(readFileSync2(file, "utf8"));
-    } catch (e) {
-      problems.push(`${file} is not valid JSON: ${e.message}`);
-      return node;
-    }
-    if (part.id !== node.id) {
-      problems.push(`${file} has id "${part.id}" but should have "${node.id}"`);
-      return node;
-    }
-    if (part.kind === "module" || part.kind === "actor") {
-      problems.push(`${file} is a ${part.kind}; a part replaces a system, feature or step`);
-      return node;
-    }
-    replaced.push(node.id);
-    return part;
+}
+function readmeFor(doc) {
+  const plain = (s) => s.replace(/\s+/g, " ").replace(/[\\`*_[\]<>|#~]/g, "\\$&");
+  return `# How ${plain(doc.project.name)} works
+
+![The main parts of ${plain(doc.project.name)} and what they hand to each other](map.svg)
+
+${doc.children.map((n) => `- **${plain(n.label)}**: ${plain(n.inspector.summary)}`).join("\n")}
+
+This is the top level of a map made with [flowlens](https://github.com/lavbujak06/flowlens). To look inside each part and take the quiz, install flowlens in Claude Code and ask it to "open my flowlens map".
+`;
+}
+function runSave(file, givenRoot) {
+  let raw;
+  try {
+    raw = JSON.parse(readFileSync5(file, "utf8"));
+  } catch (e) {
+    return { code: 1, output: `error cannot read ${file}: ${e.message}` };
+  }
+  const root = givenRoot ?? projectRoot(file), check = validateFlow(raw), doc = check.doc;
+  if (!doc || !check.ok) return { code: 1, output: `${formatIssues(check.issues.filter((i) => i.level === "error"))}
+
+Nothing was saved. Fix the errors and run save again.` };
+  const written = changedAt("/", file);
+  const parts = Object.fromEntries(allNodes(doc).filter((n) => filesOf(n).length).map((n) => {
+    const seen = record(root, filesOf(n));
+    for (const f of filesOf(n)) if (changedAt(root, f) > written + 1e3) seen[f] = "changed later";
+    return [n.id, seen];
+  }));
+  const covered = coveredBy(doc), ids = new Set(allNodes(doc).map((n) => n.id));
+  const findings = Array.isArray(raw.vulnerabilities) ? doc.vulnerabilities.map((v) => ({ ...v, seen: record(root, v.files) })) : readFindings(root).filter((f) => ids.has(f.nodeId));
+  writeFindings(root, findings);
+  writeMap(root, doc, { parts, others: byFolder(sourceFiles(root).filter((f) => !covered(f))) });
+  const issues = [...check.issues, ...missingFileIssues(doc, root), ...givesAway(doc, findings)], tracked = trackedPrivately(root), p = paths(root);
+  const at = (f) => tidy(relative2(root, f));
+  return {
+    code: 0,
+    output: [
+      `Saved the map in ${at(p.map)}, with a picture of it in ${at(p.readme)}. The flowlens folder can be committed.`,
+      `${findings.length} security finding${findings.length === 1 ? "" : "s"} saved in ${at(p.findings)}, which git ignores.`,
+      ...tracked.length ? [`warning git already follows ${tracked.join(", ")}, so it would still be pushed. Ask the user before running: git rm -r --cached ${PRIVATE_DIR}`] : [],
+      ...issues.length ? [formatIssues(issues)] : []
+    ].join("\n")
+  };
+}
+
+// src/patch.ts
+var KEYS = ["update", "add", "remove", "checked", "ignore"];
+function levelsOf(doc) {
+  const inner = allNodes(doc).filter((n) => n.kind !== "module" && n.kind !== "actor" && n.children).map((n) => {
+    const b = n;
+    b.edges ??= [];
+    b.quiz ??= [];
+    return b;
   });
-  if (problems.length) return { code: 1, output: problems.map((p) => `error ${p}`).join("\n") };
-  writeFileSync(outFile, JSON.stringify(skeleton, null, 2) + "\n");
-  const tail = stubs.length ? `
-warning no part found for: ${stubs.join(", ")} (left as they are in the skeleton)` : "";
-  return { code: 0, output: `assembled ${outFile}: replaced ${replaced.length} node${replaced.length === 1 ? "" : "s"} (${replaced.join(", ") || "none"}).${tail}` };
+  return [Object.assign(doc, { id: "top" }), ...inner];
+}
+function runPatch(root, input) {
+  const saved = readSaved(root), made = readMade(root);
+  if ("problem" in saved) return fail(saved.problem);
+  if (!made) return fail("flowlens/files.json is missing or broken. Bring it back from git, or make a new map");
+  let patch;
+  try {
+    patch = JSON.parse(readFileSync6(input, "utf8"));
+  } catch (e) {
+    return fail(`cannot read ${input}: ${e.message}`);
+  }
+  const extra = Object.keys(patch ?? {}).filter((k) => !KEYS.includes(k));
+  if (!patch || typeof patch !== "object" || Array.isArray(patch) || extra.length) return fail(`a patch is an object with only ${KEYS.join(", ")}${extra.length ? `; found ${extra.join(", ")}` : ""}`);
+  for (const k of KEYS) if (patch[k] !== void 0 && !Array.isArray(patch[k])) return fail(`"${k}" must be a list`);
+  const doc = JSON.parse(JSON.stringify(saved.doc)), problems = [], notes = [];
+  const wasMapped = allNodes(doc).flatMap(filesOf).map(tidy), touched = new Set(patch.checked ?? []);
+  let findings = readFindings(root);
+  for (const { id, ...fields } of patch.update ?? []) {
+    const item = levelsOf(doc).flatMap((l) => [...l.children, ...l.edges, ...l.quiz]).find((x) => x.id === id);
+    if (!item) {
+      problems.push(`update: there is no "${id}" on the map`);
+      continue;
+    }
+    const { inspector, ...rest } = fields;
+    Object.assign(item, rest);
+    if (inspector) item.inspector = { ...item.inspector, ...inspector };
+    if (item.inspector) touched.add(id);
+  }
+  for (const { to, node, edge, question } of patch.add ?? []) {
+    let level = levelsOf(doc).find((l) => l.id === to);
+    if (!level) {
+      const host = allNodes(doc).find((n) => n.id === to);
+      if (!host || host.kind === "module" || host.kind === "actor") {
+        problems.push(`add: "${to}" is not a part that can have others inside; use "top" or the id of a system, feature or step`);
+        continue;
+      }
+      Object.assign(host, { children: [], edges: [], quiz: [] });
+      level = host;
+    }
+    if (node) {
+      level.children.push(node);
+      collect([node]).forEach((id) => touched.add(id));
+    }
+    if (edge) level.edges.push(edge);
+    if (question) level.quiz.push(question);
+    if (!node && !edge && !question) problems.push(`add: give a node, an edge or a question to put in "${to}"`);
+  }
+  for (const id of patch.remove ?? []) {
+    let found = findings.some((f) => f.id === id);
+    findings = findings.filter((f) => f.id !== id);
+    for (const l of levelsOf(doc)) for (const list of [l.children, l.edges, l.quiz]) {
+      const at = list.findIndex((x) => x.id === id);
+      if (at < 0) continue;
+      list.splice(at, 1);
+      found = true;
+      if (list === l.children) for (const e of l.edges.filter((e2) => e2.from === id || e2.to === id)) {
+        l.edges.splice(l.edges.indexOf(e), 1);
+        notes.push(`also removed the arrow "${e.label}" (${e.from} to ${e.to})`);
+      }
+    }
+    if (!found) problems.push(`remove: there is no "${id}" on the map or in the findings`);
+  }
+  if (problems.length) return fail(problems.join("\nerror "));
+  delete doc.id;
+  doc.generatedAt = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  const check = validateFlow(doc);
+  if (!check.doc || !check.ok) return { code: 1, output: `${formatIssues(check.issues.filter((i) => i.level === "error"))}
+
+The map was not changed. Fix the patch and run it again.` };
+  const nodes = allNodes(check.doc), ids = new Set(nodes.map((n) => n.id)), covered = coveredBy(check.doc);
+  const strangers = [...touched].filter((id) => !ids.has(id));
+  if (strangers.length) return fail(`checked: there is no ${strangers.map((s) => `"${s}"`).join(", ")} on the map`);
+  const parts = Object.fromEntries(nodes.filter((n) => filesOf(n).length).map((n) => [n.id, touched.has(n.id) ? record(root, filesOf(n)) : made.parts[n.id] ?? {}]));
+  const present = new Set(sourceFiles(root).filter((f) => fingerprint(root, f) !== null));
+  const others = [...listOthers(made), ...(patch.ignore ?? []).map(tidy), ...wasMapped].filter((f) => present.has(f) && !covered(f));
+  const next = { parts, others: byFolder(others) };
+  const kept = findings.filter((f) => ids.has(f.nodeId));
+  if (kept.length !== readFindings(root).length) writeFindings(root, kept);
+  writeMap(root, check.doc, next);
+  const status = getStatus(root, check.doc), changed = /* @__PURE__ */ new Set([...touched, ...(patch.update ?? []).map((u) => u.id), ...patch.remove ?? []]);
+  const issues = [...check.issues, ...missingFileIssues(check.doc, root), ...givesAway(check.doc, kept)];
+  const mine = issues.filter((i) => i.level === "warning" && [...changed].some((id) => i.message.includes(`"${id}"`) || i.path.startsWith(`${id}.`) || pathOf(check.doc, id).some((p) => i.path === p || i.path.startsWith(`${p}.`))));
+  return {
+    code: 0,
+    output: [
+      `Updated the map (${changed.size} item${changed.size === 1 ? "" : "s"}). ${isCurrent(status) ? "It is up to date." : `Still out of date:
+${describe(status)}`}`,
+      ...notes,
+      ...mine.length ? [formatIssues(mine)] : []
+    ].join("\n")
+  };
+}
+var fail = (why) => ({ code: 1, output: `error ${why}` });
+var collect = (nodes) => allNodes({ children: nodes }).map((n) => n.id);
+function pathOf(doc, id) {
+  const walk = (nodes, at) => nodes.flatMap((n, i) => {
+    const p = `${at}.children[${i}]`;
+    return n.id === id ? [p, `${p}.inspector`] : n.kind === "module" || n.kind === "actor" ? [] : walk(n.children ?? [], p);
+  });
+  return walk(doc.children, "$");
+}
+function runShow(root, ids) {
+  const saved = readSaved(root);
+  if ("problem" in saved) return fail(saved.problem);
+  const levels = levelsOf(saved.doc), out = [];
+  for (const id of ids) {
+    const level = levels.find((l) => id === "top" || l.children.some((c) => c.id === id));
+    if (!level) return fail(`there is no "${id}" on the map`);
+    const names = level.children.map((c) => `${c.id} (${c.label})`);
+    if (id === "top") {
+      out.push({ level: "top", parts: names, edges: level.edges, quiz: level.quiz });
+      continue;
+    }
+    const { children, edges: _, quiz: __, ...part } = level.children.find((c) => c.id === id);
+    out.push({
+      part: children ? { ...part, inside: children.map((c) => `${c.id} (${c.label})`) } : part,
+      in: level.id,
+      besides: names.filter((n) => !n.startsWith(`${id} (`)),
+      edges: level.edges.filter((e) => e.from === id || e.to === id),
+      quiz: level.quiz.filter((q) => q.focusNodeIds.includes(id))
+    });
+  }
+  return { code: 0, output: out.map((o) => JSON.stringify(o, null, 1)).join("\n") };
 }
 
 // src/serve.ts
 import { createServer } from "http";
-import { existsSync as existsSync3, readFileSync as readFileSync3, statSync, watch } from "fs";
-import { basename, dirname as dirname2, extname, join as join2, normalize, resolve, sep } from "path";
+import { existsSync as existsSync4, readFileSync as readFileSync7, statSync as statSync2, watch } from "fs";
+import { basename as basename2, dirname as dirname2, extname, join as join4, normalize, resolve as resolve3, sep as sep2 } from "path";
 import { spawn } from "child_process";
 import { fileURLToPath } from "url";
 var TYPES = {
@@ -4455,8 +5325,8 @@ var TYPES = {
 function findViewerDir() {
   const here = fileURLToPath(new URL(".", import.meta.url));
   for (const rel of ["viewer", "../viewer-dist", "../../viewer/dist"]) {
-    const dir = resolve(here, rel);
-    if (existsSync3(join2(dir, "index.html"))) return dir;
+    const dir = resolve3(here, rel);
+    if (existsSync4(join4(dir, "index.html"))) return dir;
   }
   return null;
 }
@@ -4473,12 +5343,13 @@ function openBrowser(url) {
 async function startServer({ file, port, viewerDir }) {
   const clients = /* @__PURE__ */ new Set();
   let timer;
-  const name = basename(file);
-  const watcher = watch(dirname2(file), (_event, changed) => {
-    if (changed && changed !== name) return;
+  const watchFor = (path) => watch(dirname2(path), (_event, changed) => {
+    if (changed && changed !== basename2(path)) return;
     clearTimeout(timer);
     timer = setTimeout(() => clients.forEach((c) => c.write("data: changed\n\n")), 150);
   });
+  const root = isSavedMap(file) ? projectRoot(file) : null, watchers = [watchFor(file)];
+  if (root && existsSync4(dirname2(paths(root).findings))) watchers.push(watchFor(paths(root).findings));
   let boundPort = 0;
   const handle = (req, res) => {
     const host = (req.headers.host ?? "").toLowerCase();
@@ -4491,11 +5362,19 @@ async function startServer({ file, port, viewerDir }) {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.pathname === "/flow.json") {
       try {
+        const map = JSON.stringify(readMap(file));
         res.writeHead(200, { "content-type": TYPES[".json"], "cache-control": "no-store" });
-        res.end(readFileSync3(file));
+        res.end(map);
       } catch {
-        res.writeHead(404).end("flow.json not found");
+        res.writeHead(404).end("map not found or not finished");
       }
+      return;
+    }
+    if (url.pathname === "/status.json") {
+      const saved = root ? readSaved(root) : null;
+      const status = root && saved && "doc" in saved ? getStatus(root, saved.doc) : null;
+      res.writeHead(200, { "content-type": TYPES[".json"], "cache-control": "no-store" });
+      res.end(JSON.stringify(status));
       return;
     }
     if (url.pathname === "/__events") {
@@ -4517,14 +5396,14 @@ async function startServer({ file, port, viewerDir }) {
       return;
     }
     const rel = normalize(decoded).replace(/^([/\\])+/, "");
-    let target = resolve(viewerDir, rel || "index.html");
-    if (target !== viewerDir && !target.startsWith(viewerDir + sep)) {
+    let target = resolve3(viewerDir, rel || "index.html");
+    if (target !== viewerDir && !target.startsWith(viewerDir + sep2)) {
       res.writeHead(403).end("forbidden");
       return;
     }
-    if (!existsSync3(target) || statSync(target).isDirectory()) target = join2(viewerDir, "index.html");
+    if (!existsSync4(target) || statSync2(target).isDirectory()) target = join4(viewerDir, "index.html");
     res.writeHead(200, { "content-type": TYPES[extname(target)] ?? "application/octet-stream" });
-    res.end(readFileSync3(target));
+    res.end(readFileSync7(target));
   };
   const server = createServer((req, res) => {
     try {
@@ -4534,8 +5413,8 @@ async function startServer({ file, port, viewerDir }) {
       res.end("error");
     }
   });
-  const listen = (p) => new Promise((ok, fail) => {
-    server.once("error", fail);
+  const listen = (p) => new Promise((ok, fail2) => {
+    server.once("error", fail2);
     server.listen(p, "127.0.0.1", () => {
       boundPort = server.address().port;
       ok(boundPort);
@@ -4549,7 +5428,7 @@ async function startServer({ file, port, viewerDir }) {
     actual = await listen(0);
   }
   return { url: `http://localhost:${actual}`, close: () => {
-    watcher.close();
+    watchers.forEach((w) => w.close());
     clients.forEach((c) => c.end());
     server.close();
   } };
@@ -4559,17 +5438,34 @@ async function startServer({ file, port, viewerDir }) {
 var HELP = `flowlens: see how your code works
 
 Usage
-  flowlens validate <flow.json> [--root dir]  Check a map file and list any problems
-                                              (--root: where the project's files are; default is the map's folder)
+  flowlens open [map] [options]             Show the map in your browser
+  flowlens status [--json]                  List the parts that are behind the code
+  flowlens auto [each-reply|on-commit|off]  Choose when Claude updates the map by itself
+
+Used by the skill
+  flowlens validate [map] [--root dir]      Check a map file and list any problems
+                                            (--root: where the project's files are)
+  flowlens save <flow.json> [--root dir]    Save a finished map in flowlens/, and its findings in .flowlens/
+  flowlens show <id> [id...]                Print parts of the saved map, with their arrows and questions
+  flowlens patch <patch.json>               Change parts of the saved map and leave the rest alone
   flowlens assemble <skeleton.json> <partsDir> [-o flow.json]
                                             Fill a skeleton's top-level nodes from <partsDir>/<id>.json
-  flowlens open <flow.json> [options]       Show the map in your browser
   flowlens --version                        Print the version
+
+Without a file, open and validate use the map saved in this project.
 
 Options for open
   --port <number>   Port to use (default 4173; a free one is chosen if it is busy)
   --no-open         Print the address but do not launch a browser
 `;
+var VALUED = ["--port", "--root", "-o"];
+var NO_MAP = "There is no map in this project yet. In Claude Code, type /flowlens:map to make one.";
+function defaultMap() {
+  const root = findProject(process.cwd());
+  if (root) return paths(root).map;
+  const old = resolve4("flow.json");
+  return existsSync5(old) ? old : null;
+}
 async function main(argv) {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") {
@@ -4580,42 +5476,43 @@ async function main(argv) {
     console.log(version);
     return 0;
   }
-  const flags = new Set(rest.filter((a) => a.startsWith("--")));
-  const portIdx = rest.indexOf("--port");
-  const portArg = portIdx >= 0 ? rest[portIdx + 1] : void 0;
-  const rootIdx = rest.indexOf("--root");
-  const rootArg = rootIdx >= 0 ? rest[rootIdx + 1] : void 0;
-  const positional = rest.filter((a, i) => !a.startsWith("--") && !(portIdx >= 0 && i === portIdx + 1) && !(rootIdx >= 0 && i === rootIdx + 1));
-  const file = positional[0];
-  if (cmd === "validate") {
-    if (!file) {
-      console.error("Missing file. Usage: flowlens validate <flow.json>");
-      return 1;
-    }
-    const r = runValidate(resolve2(file), rootArg ? resolve2(rootArg) : void 0);
+  const valueOf = (name) => {
+    const i = rest.indexOf(name);
+    return i >= 0 ? rest[i + 1] : void 0;
+  };
+  const given = rest.filter((a, i) => !a.startsWith("--") && !VALUED.includes(a) && !VALUED.includes(rest[i - 1]));
+  const has = (flag) => rest.includes(flag);
+  const report = (r) => {
     (r.code ? console.error : console.log)(r.output);
     return r.code;
+  };
+  const usage = (text2) => {
+    console.error(`Usage: flowlens ${text2}`);
+    return 1;
+  };
+  const rootArg = valueOf("--root"), root = rootArg ? resolve4(rootArg) : void 0;
+  if (cmd === "hook") {
+    try {
+      const out = runHook(readFileSync8(0, "utf8"));
+      if (out) console.log(out);
+    } catch {
+    }
+    return 0;
   }
   if (cmd === "assemble") {
-    const outIdx = rest.indexOf("-o");
-    const outArg = outIdx >= 0 ? rest[outIdx + 1] : void 0;
-    const pos = rest.filter((a, i) => !(a === "-o" || outIdx >= 0 && i === outIdx + 1));
-    const [skeleton, partsDir] = pos;
-    if (!skeleton || !partsDir) {
-      console.error("Usage: flowlens assemble <skeleton.json> <partsDir> [-o flow.json]");
-      return 1;
-    }
-    const r = runAssemble(resolve2(skeleton), resolve2(partsDir), resolve2(outArg ?? "flow.json"));
-    (r.code ? console.error : console.log)(r.output);
-    return r.code;
+    const [skeleton, partsDir] = given;
+    if (!skeleton || !partsDir) return usage("assemble <skeleton.json> <partsDir> [-o flow.json]");
+    return report(runAssemble(resolve4(skeleton), resolve4(partsDir), resolve4(valueOf("-o") ?? "flow.json")));
   }
-  if (cmd === "open") {
+  if (cmd === "save") return given[0] ? report(runSave(resolve4(given[0]), root)) : usage("save <flow.json> [--root dir]");
+  if (cmd === "validate" || cmd === "open") {
+    const file = given[0] ? resolve4(given[0]) : defaultMap();
     if (!file) {
-      console.error("Missing file. Usage: flowlens open <flow.json>");
+      console.error(NO_MAP);
       return 1;
     }
-    const path = resolve2(file);
-    const check = runValidate(path);
+    if (cmd === "validate") return report(runValidate(file, root));
+    const check = runValidate(file);
     if (!check.viewable) {
       console.error(check.output);
       return 1;
@@ -4623,7 +5520,7 @@ async function main(argv) {
     if (check.code) console.error(`${check.output}
 Opening it anyway.
 `);
-    const port = portArg === void 0 ? 4173 : Number(portArg);
+    const portArg = valueOf("--port"), port = portArg === void 0 ? 4173 : Number(portArg);
     if (!Number.isInteger(port) || port < 0 || port > 65535) {
       console.error(`Invalid --port: ${portArg}`);
       return 1;
@@ -4633,11 +5530,26 @@ Opening it anyway.
       console.error("The viewer is not built. In the repo, run: npm run build");
       return 1;
     }
-    const { url } = await startServer({ file: path, port, viewerDir });
+    const { url } = await startServer({ file, port, viewerDir });
     console.log(`flowlens is running at ${url}
-Press Ctrl+C to stop. The page reloads when ${file} changes.`);
-    if (!flags.has("--no-open")) openBrowser(url);
+Press Ctrl+C to stop. The page reloads when the map changes.`);
+    if (isSavedMap(file)) {
+      const s = runStatus(projectRoot(file), false);
+      console.log(s.output);
+    }
+    if (!has("--no-open")) openBrowser(url);
     return -1;
+  }
+  if (["status", "show", "patch", "auto"].includes(cmd)) {
+    const project = findProject(root ?? process.cwd());
+    if (!project) {
+      console.error(NO_MAP);
+      return 1;
+    }
+    if (cmd === "status") return report(runStatus(project, has("--json")));
+    if (cmd === "auto") return report(runAuto(project, given[0]));
+    if (cmd === "show") return given.length ? report(runShow(project, given)) : usage("show <id> [id...]");
+    return given[0] ? report(runPatch(project, resolve4(given[0]))) : usage("patch <patch.json>");
   }
   console.error(`Unknown command: ${cmd}
 

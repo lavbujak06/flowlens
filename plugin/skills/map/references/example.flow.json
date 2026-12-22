@@ -39,7 +39,10 @@
         "rule": "Sends recordings to the voice pipeline and shows the result.",
         "dataOut": "Audio recordings and page requests.",
         "onFailure": "If the server does not answer, the page shows 'Something went wrong, try again'."
-      }
+      },
+      "files": [
+        "src/app/page.tsx"
+      ]
     },
     {
       "id": "auth",
@@ -52,7 +55,10 @@
         "rule": "Only a valid session may open the recorder or the notes list.",
         "dataOut": "A session cookie that names the user.",
         "onFailure": "The user is sent back to the sign-in page."
-      }
+      },
+      "files": [
+        "src/lib/auth.ts"
+      ]
     },
     {
       "id": "voice-pipeline",
@@ -78,7 +84,10 @@
             "rule": "Stops recording when the user taps Stop, then uploads the file.",
             "dataOut": "One audio file in webm format.",
             "onFailure": "If the microphone is blocked, it asks the user to allow it."
-          }
+          },
+          "files": [
+            "src/app/record/page.tsx"
+          ]
         },
         {
           "id": "size-check",
@@ -91,7 +100,10 @@
             "rule": "Files up to 25 MB continue; bigger files are refused, because OpenAI will not accept them.",
             "dataOut": "Either the same file, or an error message.",
             "onFailure": "A refused file goes back to the record screen with 'Recording too long'."
-          }
+          },
+          "files": [
+            "src/app/record/checkSize.ts"
+          ]
         },
         {
           "id": "transcribe-save",
@@ -297,7 +309,10 @@
             "rule": "Fetches the note and puts it at the top of the list.",
             "dataOut": "The note text on screen.",
             "onFailure": "Shows the old list and a 'refresh' hint."
-          }
+          },
+          "files": [
+            "src/app/notes/NoteList.tsx"
+          ]
         }
       ],
       "edges": [
@@ -393,7 +408,10 @@
         "rule": "Each note row stores the owner's userId.",
         "dataOut": "A user's notes, for the notes list.",
         "onFailure": "Saving and loading notes both stop working."
-      }
+      },
+      "files": [
+        "db/schema.sql"
+      ]
     }
   ],
   "edges": [

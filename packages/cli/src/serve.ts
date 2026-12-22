@@ -3,6 +3,8 @@ import { existsSync, readFileSync, statSync, watch } from "node:fs";
 import { basename, dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { isSavedMap, paths, projectRoot, readMap } from "./project.js";
+import { getStatus, readSaved } from "./status.js";
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -39,12 +41,13 @@ export async function startServer({ file, port, viewerDir }: ServeOptions): Prom
   let timer: NodeJS.Timeout | undefined;
   // Tell open pages to reload when the agent rewrites flow.json.
   // Watch the folder, not the file: editors and agents often replace a file, which would end a file-level watch.
-  const name = basename(file);
-  const watcher = watch(dirname(file), (_event, changed) => {
-    if (changed && changed !== name) return;
+  const watchFor = (path: string) => watch(dirname(path), (_event, changed) => {
+    if (changed && changed !== basename(path)) return;
     clearTimeout(timer);
     timer = setTimeout(() => clients.forEach((c) => c.write("data: changed\n\n")), 150);
   });
+  const root = isSavedMap(file) ? projectRoot(file) : null, watchers = [watchFor(file)];
+  if (root && existsSync(dirname(paths(root).findings))) watchers.push(watchFor(paths(root).findings));
 
   let boundPort = 0;
   const handle = (req: import("node:http").IncomingMessage, res: ServerResponse) => {
@@ -57,9 +60,18 @@ export async function startServer({ file, port, viewerDir }: ServeOptions): Prom
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.pathname === "/flow.json") {
       try {
+        const map = JSON.stringify(readMap(file));
         res.writeHead(200, { "content-type": TYPES[".json"], "cache-control": "no-store" });
-        res.end(readFileSync(file));
-      } catch { res.writeHead(404).end("flow.json not found"); }
+        res.end(map);
+      } catch { res.writeHead(404).end("map not found or not finished"); }
+      return;
+    }
+    // Which parts are behind the code. Null for a map that is not saved in a project.
+    if (url.pathname === "/status.json") {
+      const saved = root ? readSaved(root) : null;
+      const status = root && saved && "doc" in saved ? getStatus(root, saved.doc) : null;
+      res.writeHead(200, { "content-type": TYPES[".json"], "cache-control": "no-store" });
+      res.end(JSON.stringify(status));
       return;
     }
     if (url.pathname === "/__events") {
@@ -97,5 +109,5 @@ export async function startServer({ file, port, viewerDir }: ServeOptions): Prom
     if ((e as NodeJS.ErrnoException).code !== "EADDRINUSE") throw e;
     actual = await listen(0);
   }
-  return { url: `http://localhost:${actual}`, close: () => { watcher.close(); clients.forEach((c) => c.end()); server.close(); } };
+  return { url: `http://localhost:${actual}`, close: () => { watchers.forEach((w) => w.close()); clients.forEach((c) => c.end()); server.close(); } };
 }

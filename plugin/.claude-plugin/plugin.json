@@ -1,6 +1,6 @@
 {
   "name": "flowlens",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Draws a map of how your project works, explains each part in plain words and quizzes you on it",
   "author": { "name": "lavbujak06", "url": "https://github.com/lavbujak06" },
   "homepage": "https://github.com/lavbujak06/flowlens",

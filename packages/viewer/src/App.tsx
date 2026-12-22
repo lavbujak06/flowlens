@@ -10,6 +10,7 @@ import { VulnerabilitiesTab } from "./vulns/VulnerabilitiesTab";
 import { QuizPanel } from "./quiz/QuizPanel";
 import { questionKey } from "./quiz/question";
 import { useStored } from "./storage";
+import { Freshness, useStatus } from "./freshness/Freshness";
 import { resolveScope, findNodePath, allQuestions, canDrill } from "./scope";
 
 type Tab = "map" | "quiz" | "vulns" | "gaps";
@@ -97,6 +98,9 @@ function Viewer({ doc }: { doc: FlowDocument }) {
   const [answers, setAnswers] = useStored<Record<string, string>>(`flowlens:answers:${doc.project.name}`, {});
   const [opened, setOpened] = useStored<string[]>(`flowlens:opened:${doc.project.name}`, NOWHERE);
   const seen = useMemo(() => new Set(opened), [opened]);
+  const status = useStatus(doc);
+  const oldParts = useMemo(() => new Set(status?.parts.flatMap((p) => findNodePath(doc.children, p.id) ?? [])), [status, doc]);
+  const oldHere = useMemo(() => new Set(status?.parts.map((p) => p.id)), [status]), oldFindings = useMemo(() => new Set(status?.findings), [status]);
   const answerTo = (q: QuizQuestion) => answers[questionKey(q)];
 
   const map = useRef<LensMap | null>(null), moving = useRef(false), cameras = useRef(new Map<string, Camera>());
@@ -162,7 +166,7 @@ function Viewer({ doc }: { doc: FlowDocument }) {
     const full = findNodePath(doc.children, id);
     return full ? resolveScope(doc, full.slice(0, -1)).view.children.find((n) => n.id === id)?.label ?? id : id;
   };
-  const showFinding = (nodeId: string) => {
+  const showPart = (nodeId: string) => {
     const full = findNodePath(doc.children, nodeId);
     if (!full) return;
     arrive(full.slice(0, -1), { how: "in" });
@@ -187,7 +191,7 @@ function Viewer({ doc }: { doc: FlowDocument }) {
       {onMap && (
         <main className="stage">
           <MapCanvas key={`${key}|${drawing}`} ref={map} nodes={view.children} edges={view.edges} arrival={place.arrival} panelOpen={panelOpen}
-            selectedId={selected?.id ?? null} flagged={flagged} seen={seen} highlight={highlight}
+            selectedId={selected?.id ?? null} flagged={flagged} seen={seen} old={oldParts} highlight={highlight}
             onOpen={open} onInfo={showInfo} onClear={() => setSelectedId(null)} onHover={setHovered}
             onUp={() => { if (path.length) void goUp(path.slice(0, -1)); }} />
         </main>
@@ -196,6 +200,7 @@ function Viewer({ doc }: { doc: FlowDocument }) {
         <div className="where">
           <span className="project">{doc.project.name}</span>
           {onMap && <Breadcrumbs trail={trail} onGo={(p) => void goUp(p)} />}
+          {status && <Freshness status={status} onShow={showPart} />}
         </div>
         <div className="tabs" role="tablist">
           {tabs.map(([id, label, n]) => (
@@ -213,7 +218,7 @@ function Viewer({ doc }: { doc: FlowDocument }) {
         <div className="side">
           <Inspector key={selected.id} node={selected} siblings={view.children} edges={view.edges} findings={doc.vulnerabilities.filter((v) => v.nodeId === selected.id)}
             findingsInside={doc.vulnerabilities.filter((v) => v.nodeId !== selected.id && findNodePath([selected], v.nodeId)).length}
-            onShowFindings={(id) => { switchTab("vulns"); setFocusFinding(id ?? null); }} onClose={() => setSelectedId(null)}
+            old={oldHere.has(selected.id)} onShowFindings={(id) => { switchTab("vulns"); setFocusFinding(id ?? null); }} onClose={() => setSelectedId(null)}
             onDrill={selected === here ? undefined : () => void goInside(selected.id)} />
         </div>
       )}
@@ -223,7 +228,7 @@ function Viewer({ doc }: { doc: FlowDocument }) {
             onRetry={retryLevel} total={everything.length} totalRight={everything.filter((q) => answerTo(q) === q.answerId).length} />
         </div>
       )}
-      {tab === "vulns" && <main className="scroll"><VulnerabilitiesTab vulns={doc.vulnerabilities} focusId={focusFinding} nodeLabel={labelOf} onShow={(v) => showFinding(v.nodeId)} /></main>}
+      {tab === "vulns" && <main className="scroll"><VulnerabilitiesTab vulns={doc.vulnerabilities} focusId={focusFinding} nodeLabel={labelOf} old={oldFindings} onShow={(v) => showPart(v.nodeId)} /></main>}
       {tab === "gaps" && (
         <main className="scroll">
           <div className="page">

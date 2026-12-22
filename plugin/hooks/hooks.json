@@ -1,0 +1,12 @@
+{
+  "description": "After each reply, checks whether the flowlens map still matches the code. Does nothing in projects without a map.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/lib/flowlens.mjs", "hook"], "timeout": 20 }
+        ]
+      }
+    ]
+  }
+}

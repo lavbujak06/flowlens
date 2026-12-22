@@ -13,7 +13,7 @@ const out = resolve(oi >= 0 ? process.argv[oi + 1] : "/tmp/flowlens-eval");
 if (!caseName || !label) { console.error("usage: rescore.mjs <case> <label> [--out dir]"); process.exit(1); }
 const testCase = JSON.parse(readFileSync(join(here, "cases", `${caseName}.json`), "utf8"));
 for (let n = 1; ; n++) {
-  const file = join(out, `${caseName}-${label}-${n}`, "flow.json");
+  const file = join(out, `${caseName}-${label}-${n}`, ".flowlens/flow.json");
   if (!existsSync(file)) break;
   const flow = JSON.parse(readFileSync(file, "utf8"));
   const s = score(flow, testCase);

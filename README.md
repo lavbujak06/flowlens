@@ -29,9 +29,9 @@ Install it on your own computer, because the map opens in your browser there.
 
 1. Open your project in Claude Code.
 2. Type `/flowlens:map`, or ask "map how this project works". You can also ask about one thing, such as "map how login works".
-3. Claude reads the code, writes `flow.json` in your project and opens the map in your browser.
+3. Claude reads the code, saves the map in a `flowlens` folder in your project and opens it in your browser.
 
-To see the map again later, ask Claude to "open my flowlens map". If your code has changed a lot, ask for a new map.
+To see the map again later, ask Claude to "open my flowlens map".
 
 In the map:
 
@@ -39,6 +39,25 @@ In the map:
 - Click the small **i** on a part to read about it.
 - Hold the space bar over a part for a quick look.
 - Use the tabs for possible security problems, the parts that were not mapped and the quiz.
+
+## Keep it up to date
+
+The map is saved with your code, so you can commit and push it like any other file.
+
+| File | On GitHub? | What it holds |
+|---|---|---|
+| `flowlens/map.json` | Yes | The map, the explanations and the quiz |
+| `flowlens/README.md` and `map.svg` | Yes | A picture of the map that GitHub shows when someone opens the folder |
+| `flowlens/files.json` | Yes | Which code each part was made from |
+| `.flowlens/` | No, git ignores it | Security findings and Claude's working notes |
+
+To show the picture in your own README, add `![How it works](flowlens/map.svg)`.
+
+After each reply, flowlens checks whether the code behind the map changed. The check takes about a tenth of a second and uses no AI. If something changed, Claude rewrites only those parts, which uses some of your Claude usage. It asks once per change, and after a big change it tells you instead of starting.
+
+To choose when this happens, ask Claude to "update my flowlens map only when I commit" or to "stop updating my flowlens map by itself". You can always type `/flowlens:update`.
+
+The top of the map says "Up to date" or, for example, "3 parts out of date". flowlens never commits or pushes anything itself.
 
 ## How far to trust it
 
@@ -49,7 +68,7 @@ The map is as good as Claude's reading of your code, and it can be wrong. The se
 - **flowlens itself sends nothing anywhere.** It has no account, no tracking and no server of its own. The map is served from your computer to your browser, and other machines cannot reach it.
 - **Claude Code does send code to Anthropic.** That is how it reads your project, and it is the same as when you use it for anything else. See [how Claude Code uses data](https://code.claude.com/docs/en/data-usage).
 - **Your progress stays in your browser.** That covers quiz answers and the parts you have visited.
-- **Look before you share a map.** `flow.json` and the `.flowlens/` notes folder can describe weak spots in your app. If your repo is public, add both to `.gitignore`.
+- **Security findings stay on your computer.** They are in `.flowlens/`, which git ignores. Claude is told to keep weak spots out of the rest of the map, and flowlens warns when the text seems to give one away. Have a look yourself before you push a map to a public repo.
 
 ## Update or remove
 
@@ -80,11 +99,12 @@ To release, raise `version` in `packages/cli/package.json`, run `npm install` an
 The command can also be run by hand:
 
 ```
-node packages/cli/dist/index.js validate path/to/flow.json    # list any problems; exits 1 if there are errors
-node packages/cli/dist/index.js open path/to/flow.json        # show it; the page reloads when the file changes
+node packages/cli/dist/index.js validate path/to/map.json     # list any problems; exits 1 if there are errors
+node packages/cli/dist/index.js open path/to/map.json         # show it; the page reloads when the file changes
+node packages/cli/dist/index.js help                          # everything else
 ```
 
-`validate` looks for the files the map names next to `flow.json`; use `--root <dir>` if the project is elsewhere. `open` takes `--port <n>` (default 4173; a free port is used if it is busy) and `--no-open` (print the address only).
+`open` takes `--port <n>` (default 4173; a free port is used if it is busy) and `--no-open` (print the address only).
 
 ## Licence
 

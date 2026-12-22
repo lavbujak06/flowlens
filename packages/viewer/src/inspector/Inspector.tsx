@@ -11,8 +11,10 @@ const KIND_LABEL: Record<FlowNode["kind"], string> = {
   actor: "Outside the code", system: "System", feature: "Feature", step: "Step", module: "File",
 };
 
-export function Inspector({ node, siblings, edges, findings, findingsInside, onShowFindings, onClose, onDrill }: {
+export function Inspector({ node, siblings, edges, findings, findingsInside, old, onShowFindings, onClose, onDrill }: {
   node: FlowNode; siblings: FlowNode[]; edges: FlowEdge[]; findings: Vulnerability[]; findingsInside: number;
+  /** The code of this part changed after the map was made. */
+  old: boolean;
   onShowFindings: (id?: string) => void; onClose: () => void;
   /** Left out when you are already inside this part. */
   onDrill?: () => void;
@@ -24,6 +26,7 @@ export function Inspector({ node, siblings, edges, findings, findingsInside, onS
     const names = siblings.filter((n) => ids.has(n.id)).map((n) => n.label);
     return names.length ? `${way} ${names.length > 1 ? count(names.length, "part") : names[0]}` : undefined;
   };
+  const files = node.kind === "actor" ? [] : node.files ?? [];
   const { summary, dataIn, rule, dataOut, onFailure } = node.inspector;
 
   return (
@@ -35,13 +38,14 @@ export function Inspector({ node, siblings, edges, findings, findingsInside, onS
         </div>
         <button className="close" onClick={onClose} aria-label="Close"><Mark name="close" /></button>
       </header>
+      {old && <p className="old-note"><i />The code changed after this was written.</p>}
       <p className="summary">{summary}</p>
       <div className="folds">
         <Fold group="about" title="What comes in" side={others("from")}><p>{dataIn}</p></Fold>
         <Fold group="about" title="How it decides"><p>{rule}</p></Fold>
         <Fold group="about" title="What comes out" side={others("to")}><p>{dataOut}</p></Fold>
         <Fold group="about" title="If it fails"><p>{onFailure}</p></Fold>
-        {node.kind === "module" && <Fold group="about" title="Where to find it" side={count(node.files.length, "file")}><FileList files={node.files} /></Fold>}
+        {files.length > 0 && <Fold group="about" title="Where to find it" side={count(files.length, "file")}><FileList files={files} /></Fold>}
       </div>
       {(findings.length > 0 || findingsInside > 0) && (
         <section aria-label="Security findings">
