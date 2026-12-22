@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { posix, relative } from "node:path";
-import { validateFlow, type FlowDocument, type Issue } from "@flowlens/schema";
+import { VulnerabilitySchema, validateFlow, type FlowDocument, type Issue } from "@flowlens/schema";
 import { drawPicture } from "@flowlens/viewer/picture";
 import { changedAt, fingerprint, sourceFiles, tidy } from "./files.js";
-import { PRIVATE_DIR, allNodes, filesOf, paths, projectRoot, readFindings, writeFile, writeJson, type Finding } from "./project.js";
+import { PRIVATE_DIR, allNodes, filesOf, paths, projectRoot, readJson, readSecurity, today, writeFile, writeJson, type Finding, type Security } from "./project.js";
 import { coveredBy, type Made } from "./status.js";
-import { formatIssues, missingFileIssues } from "./validate.js";
+import { codeIssues, formatIssues } from "./validate.js";
 
 export interface Result { code: 0 | 1; output: string }
 
@@ -39,17 +39,17 @@ export function givesAway(doc: FlowDocument, findings: Finding[]): Issue[] {
 
 /** Writes everything that goes with the code, and nothing that should not. */
 export function writeMap(root: string, doc: FlowDocument, made: Made) {
-  const p = paths(root), { vulnerabilities: _, ...map } = doc;
+  const p = paths(root), { vulnerabilities: _, securityChecked: __, ...map } = doc;
   writeJson(p.map, map);
   writeFile(p.files, madeAsText(made));
   writeFile(p.picture, drawPicture(doc.children, doc.edges, `Map of ${doc.project.name}`));
   writeFile(p.readme, readmeFor(doc));
 }
 
-export function writeFindings(root: string, findings: Finding[]) {
+export function writeSecurity(root: string, security: Security) {
   // The folder ignores itself, so the project's own .gitignore does not have to change.
   writeFile(paths(root).ignore, "*\n");
-  writeJson(paths(root).findings, { findings });
+  writeJson(paths(root).findings, security);
 }
 
 /** Git keeps following a file it already knows, whatever .gitignore says. */
@@ -71,12 +71,16 @@ This is the top level of a map made with [flowlens](https://github.com/lavbujak0
 }
 
 /** Splits a finished map into the part that goes with the code and the findings that stay here. */
-export function runSave(file: string, givenRoot?: string): Result {
+export function runSave(file: string, givenRoot?: string, replace = false): Result {
   let raw: unknown;
   try { raw = JSON.parse(readFileSync(file, "utf8")); }
   catch (e) { return { code: 1, output: `error cannot read ${file}: ${(e as Error).message}` }; }
   const root = givenRoot ?? projectRoot(file), check = validateFlow(raw), doc = check.doc;
   if (!doc || !check.ok) return { code: 1, output: `${formatIssues(check.issues.filter((i) => i.level === "error"))}\n\nNothing was saved. Fix the errors and run save again.` };
+
+  const old = readJson(paths(root).map) as Partial<FlowDocument> | undefined;
+  if (old?.scope === "project" && doc.scope === "feature" && !replace)
+    return { code: 1, output: `error this map covers one feature, and it would replace the map of the whole project. Nothing was saved. Show it with: flowlens open ${tidy(relative(root, file))}` };
 
   const written = changedAt("/", file);
   const parts = Object.fromEntries(allNodes(doc).filter((n) => filesOf(n).length).map((n) => {
@@ -86,23 +90,50 @@ export function runSave(file: string, givenRoot?: string): Result {
     return [n.id, seen];
   }));
   const covered = coveredBy(doc), ids = new Set(allNodes(doc).map((n) => n.id));
-  // A file without a list of findings says nothing about them, so the ones already here stay.
-  const findings: Finding[] = Array.isArray((raw as FlowDocument).vulnerabilities)
-    ? doc.vulnerabilities.map((v) => ({ ...v, seen: record(root, v.files) }))
-    : readFindings(root).filter((f) => ids.has(f.nodeId));
+  // A map without a finished check says nothing about security, so what is already here stays.
+  const before = readSecurity(root), security: Security = doc.securityChecked || doc.vulnerabilities.length
+    ? { checked: doc.securityChecked ?? doc.generatedAt, findings: doc.vulnerabilities.map((v) => ({ ...v, seen: record(root, v.files) })) }
+    : { ...before, findings: before.findings.filter((f) => ids.has(f.nodeId)) };
+  const { findings } = security;
 
-  writeFindings(root, findings);
+  writeSecurity(root, security);
+  rmSync(paths(root).changes, { force: true });
   writeMap(root, doc, { parts, others: byFolder(sourceFiles(root).filter((f) => !covered(f))) });
 
-  const issues = [...check.issues, ...missingFileIssues(doc, root), ...givesAway(doc, findings)], tracked = trackedPrivately(root), p = paths(root);
+  const issues = [...check.issues, ...codeIssues(doc, root), ...givesAway(doc, findings)], tracked = trackedPrivately(root), p = paths(root);
   const at = (f: string) => tidy(relative(root, f));
   return {
     code: 0,
     output: [
       `Saved the map in ${at(p.map)}, with a picture of it in ${at(p.readme)}. The flowlens folder can be committed.`,
-      `${findings.length} security finding${findings.length === 1 ? "" : "s"} saved in ${at(p.findings)}, which git ignores.`,
-      ...(tracked.length ? [`warning git already follows ${tracked.join(", ")}, so it would still be pushed. Ask the user before running: git rm -r --cached ${PRIVATE_DIR}`] : []),
+      security.checked ? savedFindings(root, findings) : "Security has not been checked. That is a separate job, for when the user asks.",
+      ...warnTracked(tracked),
       ...(issues.length ? [formatIssues(issues)] : []),
     ].join("\n"),
   };
+}
+
+const savedFindings = (root: string, findings: Finding[]) =>
+  `${findings.length} security finding${findings.length === 1 ? "" : "s"} saved in ${tidy(relative(root, paths(root).findings))}, which git ignores.`;
+const warnTracked = (tracked: string[]) =>
+  tracked.length ? [`warning git already follows ${tracked.join(", ")}, so it would still be pushed. Ask the user before running: git rm -r --cached ${PRIVATE_DIR}`] : [];
+
+/** Replaces the findings with the result of a new security check. The map itself stays as it is. */
+export function runFindings(root: string, doc: FlowDocument, file: string): Result {
+  let raw: unknown;
+  try { raw = JSON.parse(readFileSync(file, "utf8")); }
+  catch (e) { return { code: 1, output: `error cannot read ${file}: ${(e as Error).message}` }; }
+  if (!Array.isArray(raw)) return { code: 1, output: "error the file must be a list of findings. An empty list means the check found nothing" };
+  const ids = new Set(allNodes(doc).map((n) => n.id)), findings: Finding[] = [], problems: string[] = [];
+  raw.forEach((entry, i) => {
+    const r = VulnerabilitySchema.safeParse(entry);
+    if (!r.success) problems.push(...r.error.issues.map((e) => `[${i}].${e.path.join(".")}: ${e.message}`));
+    else if (!ids.has(r.data.nodeId)) problems.push(`[${i}].nodeId: there is no "${r.data.nodeId}" on the map`);
+    else if (findings.some((f) => f.id === r.data.id)) problems.push(`[${i}].id: "${r.data.id}" is used twice`);
+    else findings.push({ ...r.data, seen: record(root, r.data.files) });
+  });
+  if (problems.length) return { code: 1, output: `${problems.map((p) => `error ${p}`).join("\n")}\n\nNothing was saved. Fix the list and run it again.` };
+  writeSecurity(root, { checked: today(), findings });
+  const issues = [...givesAway(doc, findings), ...codeIssues({ ...doc, children: [], edges: [], vulnerabilities: findings }, root)];
+  return { code: 0, output: [savedFindings(root, findings), ...warnTracked(trackedPrivately(root)), ...(issues.length ? [formatIssues(issues)] : [])].join("\n") };
 }

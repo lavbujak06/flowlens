@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync, cpSync, rmSync } fr
 import { execFileSync, spawn } from "node:child_process";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { accuracy } from "./accuracy.mjs";
 import { score, quizShape } from "./score.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -42,7 +43,7 @@ if (!existsSync(base)) {
   execFileSync("node", [join(here, "sanitize.mjs"), base, caseFile], { stdio: "inherit" });
 }
 
-const prompt = "Use the flowlens:map skill to map how this whole project works. Do not run flowlens open; stop after save.";
+const prompt = "Use the flowlens:map skill to map how this whole project works, then the flowlens:security skill to check all of it. Do not run flowlens open.";
 const tools = "Read,Glob,Grep,Write,Edit,Agent,Task,Bash(flowlens:*),Bash(ls:*),Bash(find:*),Bash(wc:*)";
 
 function one(n) {
@@ -59,14 +60,16 @@ function one(n) {
       let meta = {};
       try { meta = JSON.parse(stdout); } catch { /* keep empty */ }
       const result = { run: n, secs, costUsd: meta.total_cost_usd ?? null, turns: meta.num_turns ?? null, outputTokens: meta.usage?.output_tokens ?? null };
-      const file = join(dir, ".flowlens/flow.json");
-      if (!existsSync(file)) { done({ ...result, valid: false, error: "no flow.json written" }); return; }
+      const file = join(dir, "flowlens/map.json"), findings = join(dir, ".flowlens/findings.json");
+      if (!existsSync(file)) { done({ ...result, valid: false, error: "no map saved" }); return; }
       let v = "";
       try { v = execFileSync("node", [cli, "validate", file], { encoding: "utf8" }); result.valid = true; }
       catch (e) { v = String(e.stdout ?? e.message); result.valid = false; }
       result.notFoundWarnings = (v.match(/not found/g) ?? []).length;
       try {
         const flow = JSON.parse(readFileSync(file, "utf8"));
+        flow.vulnerabilities = existsSync(findings) ? JSON.parse(readFileSync(findings, "utf8")).findings : [];
+        result.accuracy = Object.fromEntries(Object.entries(accuracy(dir, flow)).map(([what, r]) => [what, r.score]));
         Object.assign(result, score(flow, testCase), { quiz: quizShape(flow) });
       } catch (e) { result.error = String(e); }
       done(result);

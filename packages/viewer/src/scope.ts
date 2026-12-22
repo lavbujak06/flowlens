@@ -39,16 +39,27 @@ export function findNodePath(nodes: FlowNode[], id: string, trail: string[] = []
   return null;
 }
 
-/** Every quiz question in the document, for the overall score. */
-export function allQuestions(doc: FlowDocument): QuizQuestion[] {
-  const out: QuizQuestion[] = [...doc.quiz];
-  const walk = (nodes: FlowNode[]) => {
-    for (const n of nodes) {
-      if (n.kind === "module" || n.kind === "actor") continue;
-      out.push(...(n.quiz ?? []));
-      if (n.children) walk(n.children);
-    }
-  };
-  walk(doc.children);
+/** A question, and the level it belongs to. */
+export interface PlacedQuestion { question: QuizQuestion; path: string[] }
+
+function placedQuestions(doc: FlowDocument): PlacedQuestion[] {
+  const out: PlacedQuestion[] = doc.quiz.map((question) => ({ question, path: [] }));
+  const walk = (nodes: FlowNode[], path: string[]) => nodes.forEach((n) => {
+    if (n.kind === "module" || n.kind === "actor") return;
+    const here = [...path, n.id];
+    out.push(...(n.quiz ?? []).map((question) => ({ question, path: here })));
+    walk(n.children ?? [], here);
+  });
+  walk(doc.children, []);
   return out;
 }
+
+/** Up to five questions about a change: the ones written for it first, then others about the parts it touched. */
+export function questionsAbout(doc: FlowDocument, change: { questions: string[]; parts: { id: string; what: string }[] }): PlacedQuestion[] {
+  const all = placedQuestions(doc), written = new Set(change.questions), parts = new Set(change.parts.filter((p) => p.what !== "removed").map((p) => p.id));
+  const first = all.filter((q) => written.has(q.question.id));
+  return [...first, ...all.filter((q) => !first.includes(q) && q.question.focusNodeIds.some((id) => parts.has(id)))].slice(0, 5);
+}
+
+/** Every quiz question in the document, for the overall score. */
+export const allQuestions = (doc: FlowDocument): QuizQuestion[] => placedQuestions(doc).map((q) => q.question);

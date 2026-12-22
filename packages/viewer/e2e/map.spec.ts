@@ -83,6 +83,8 @@ test("opened parts keep a tick after a refresh, until you clear them", async ({ 
   await node(page, "voice-pipeline").click();
   await expect(node(page, "size-check")).toBeVisible();
   await page.reload();
+  await expect(node(page, "size-check")).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(node(page, "voice-pipeline")).toHaveAttribute("data-seen", "true");
   await page.getByRole("button", { name: "Clear ticks" }).click();
   await expect(node(page, "voice-pipeline")).not.toHaveAttribute("data-seen", "true");

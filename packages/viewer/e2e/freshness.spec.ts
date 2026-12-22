@@ -16,7 +16,7 @@ test.beforeEach(async () => {
   for (const f of [...files(map.children), ...map.vulnerabilities.flatMap((v: any) => v.files)]) write(f, "first\n");
   write(".flowlens/flow.json", JSON.stringify(map));
   execFileSync(process.execPath, [cli, "save", ".flowlens/flow.json"], { cwd: root });
-  running = spawn(process.execPath, [cli, "open", "--no-open", "--port", "0"], { cwd: root });
+  running = spawn(process.execPath, [cli, "open", "--wait", "--no-open", "--port", "0"], { cwd: root });
   url = await new Promise((ok) => { let out = ""; running.stdout!.on("data", (c) => { out += c; const hit = out.match(/running at (\S+)/); if (hit) ok(hit[1]!); }); });
 });
 test.afterEach(() => { running.kill(); rmSync(root, { recursive: true, force: true }); });
@@ -38,7 +38,7 @@ test("a map says when it is behind the code, and which parts", async ({ page }) 
 
   write(".flowlens/patch.json", JSON.stringify({ update: [{ id: "size-check", inspector: { summary: "Refuses recordings over 50 MB." } }] }));
   execFileSync(process.execPath, [cli, "patch", ".flowlens/patch.json"], { cwd: root });
-  await expect(page.getByText("Up to date")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Up to date/ })).toBeVisible();
   await expect(page.getByRole("complementary", { name: "About Size check" })).toContainText("Refuses recordings over 50 MB.");
 });
 
@@ -55,4 +55,36 @@ test("a map that is not saved in a project makes no claim", async ({ page, open 
   await page.goto(app.url);
   await expect(page.getByText("my-shop")).toBeVisible();
   await expect(page.getByText(/up to date|out of date/i)).toHaveCount(0);
+});
+
+test("after an update, the map shows what changed and asks about it", async ({ page }) => {
+  const question = { ...myMap().quiz[0], id: "q-limit", prompt: "Someone uploads a 40 MB recording. What happens now?", focusNodeIds: ["size-check"] };
+  write(".flowlens/patch.json", JSON.stringify({
+    say: "Recordings can now be up to 50 MB.",
+    update: [{ id: "size-check", inspector: { rule: "Up to 50 MB is fine." } }],
+    add: [{ to: "voice-pipeline", question }],
+  }));
+  execFileSync(process.execPath, [cli, "patch", ".flowlens/patch.json"], { cwd: root });
+  await page.goto(url);
+  await page.getByRole("button", { name: /What changed/ }).click();
+  const box = page.getByRole("dialog", { name: "What changed" });
+  await expect(box).toContainText("Recordings can now be up to 50 MB.");
+  await box.getByRole("button", { name: /Size check/ }).click();
+  const card = page.getByRole("complementary", { name: "About Size check" });
+  await card.locator("summary", { hasText: "What changed" }).click();
+  await expect(card).toContainText("Files up to 25 MB continue");
+  await expect(card).toContainText("Up to 50 MB is fine.");
+
+  await page.getByRole("button", { name: "Whole project" }).click();
+  await expect(node(page, "voice-pipeline")).toBeVisible();
+  await page.getByRole("button", { name: /What changed/ }).click();
+  await box.getByRole("button", { name: "Quiz me on this" }).click();
+  const quiz = page.getByRole("complementary", { name: "Quiz" });
+  await expect(quiz).toContainText("About your last change");
+  await expect(quiz).toContainText("Someone uploads a 40 MB recording");
+  await expect(node(page, "size-check")).toBeVisible();
+  await quiz.getByRole("button", { name: "Next" }).click();
+  await expect(quiz).toContainText("Question 2 of");
+  await quiz.getByRole("button", { name: "All questions" }).click();
+  await expect(quiz).not.toContainText("About your last change");
 });

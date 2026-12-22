@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import { validateFlow, type FlowDocument } from "@flowlens/schema";
-import { fingerprint, sourceFiles, tidy } from "./files.js";
-import { allNodes, filesOf, paths, readFindings, readJson } from "./project.js";
+import { fingerprint, mentions, sourceFiles, tidy } from "./files.js";
+import { allEdges, allNodes, filesOf, paths, readFindings, readJson } from "./project.js";
 
 /** flowlens/files.json: what the map was made from. Only this command writes it. */
 export interface Made {
@@ -18,6 +18,8 @@ export interface Status {
   newFiles: string[];
   /** Findings whose code has changed since. */
   findings: string[];
+  /** Arrows whose proof is no longer in the code. */
+  arrows: string[];
 }
 
 export function readMade(root: string): Made | null {
@@ -54,6 +56,7 @@ export function getStatus(root: string, doc: FlowDocument): Status | null {
     parts,
     newFiles: sourceFiles(root).filter((f) => !known.has(f) && !covered(f) && now(f) !== null),
     findings: readFindings(root).filter((f) => Object.entries(f.seen ?? {}).some(([file, was]) => (now(file) ?? "missing") !== was)).map((f) => f.id),
+    arrows: allEdges(doc).filter((e) => e.proof && !mentions(root, e.proof.file, e.proof.text)).map((e) => e.id),
   };
 }
 
@@ -71,6 +74,7 @@ export function describe(s: Status, most = Infinity): string {
     `- ${p.id} (${p.label}): ${[p.changed.length && `${list(p.changed)} changed`, p.gone.length && `${list(p.gone)} no longer exists`].filter(Boolean).join("; ")}`);
   if (s.parts.length > most) lines.push(`- and ${s.parts.length - most} more`);
   if (s.newFiles.length) lines.push(`- new files that no part covers: ${list(s.newFiles)}`);
+  if (s.arrows.length) lines.push(`- arrows whose proof is no longer in the code: ${list(s.arrows)}`);
   return lines.join("\n");
 }
 
@@ -89,5 +93,5 @@ export function runStatus(root: string, asJson: boolean): { code: 0 | 1; output:
   if (!status) return { code: 1, output: `error ${paths(root).files} is missing or broken, so there is nothing to compare the code with. Bring it back from git, or make a new map` };
   if (asJson) return { code: 0, output: JSON.stringify(status, null, 2) };
   const old = status.findings.length ? `\n${count(status.findings.length, "security finding")} may be out of date: ${status.findings.join(", ")}` : "";
-  return { code: 0, output: `${headline(status)}.${isCurrent(status) ? "" : `\n${describe(status)}`}${old}` };
+  return { code: 0, output: `${headline(status)}.${isCurrent(status) && !status.arrows.length ? "" : `\n${describe(status)}`}${old}` };
 }

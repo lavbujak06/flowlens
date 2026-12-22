@@ -6,15 +6,23 @@ import { canDrill } from "../scope";
 import { CONFIDENCE } from "../vulns/confidence";
 import { FileList, Fold } from "./Fold";
 import { copyText, questionFor } from "./question";
+import { Plain } from "../words/Plain";
+import type { ChangedPart } from "../freshness/Freshness";
 
 const KIND_LABEL: Record<FlowNode["kind"], string> = {
   actor: "Outside the code", system: "System", feature: "Feature", step: "Step", module: "File",
 };
 
-export function Inspector({ node, siblings, edges, findings, findingsInside, old, onShowFindings, onClose, onDrill }: {
+const FIELD: Record<string, string> = {
+  label: "Name", summary: "What it does", dataIn: "What comes in", rule: "How it decides", dataOut: "What comes out", onFailure: "If it fails", files: "Files",
+};
+
+export function Inspector({ node, siblings, edges, findings, findingsInside, old, change, onShowFindings, onClose, onDrill }: {
   node: FlowNode; siblings: FlowNode[]; edges: FlowEdge[]; findings: Vulnerability[]; findingsInside: number;
   /** The code of this part changed after the map was made. */
   old: boolean;
+  /** What the last update rewrote in this part. */
+  change?: ChangedPart;
   onShowFindings: (id?: string) => void; onClose: () => void;
   /** Left out when you are already inside this part. */
   onDrill?: () => void;
@@ -39,12 +47,17 @@ export function Inspector({ node, siblings, edges, findings, findingsInside, old
         <button className="close" onClick={onClose} aria-label="Close"><Mark name="close" /></button>
       </header>
       {old && <p className="old-note"><i />The code changed after this was written.</p>}
-      <p className="summary">{summary}</p>
+      <Plain className="summary">{summary}</Plain>
       <div className="folds">
-        <Fold group="about" title="What comes in" side={others("from")}><p>{dataIn}</p></Fold>
-        <Fold group="about" title="How it decides"><p>{rule}</p></Fold>
-        <Fold group="about" title="What comes out" side={others("to")}><p>{dataOut}</p></Fold>
-        <Fold group="about" title="If it fails"><p>{onFailure}</p></Fold>
+        {change && change.texts.length > 0 && (
+          <Fold group="about" title="What changed" side={count(change.texts.length, "change")}>
+            {change.texts.map((t) => <dl key={t.field} className="was"><dt>{FIELD[t.field] ?? t.field}</dt><dd><span>Before</span>{t.before || "Nothing"}</dd><dd><span>Now</span>{t.after || "Nothing"}</dd></dl>)}
+          </Fold>
+        )}
+        <Fold group="about" title="What comes in" side={others("from")}><Plain>{dataIn}</Plain></Fold>
+        <Fold group="about" title="How it decides"><Plain>{rule}</Plain></Fold>
+        <Fold group="about" title="What comes out" side={others("to")}><Plain>{dataOut}</Plain></Fold>
+        <Fold group="about" title="If it fails"><Plain>{onFailure}</Plain></Fold>
         {files.length > 0 && <Fold group="about" title="Where to find it" side={count(files.length, "file")}><FileList files={files} /></Fold>}
       </div>
       {(findings.length > 0 || findingsInside > 0) && (

@@ -38,6 +38,8 @@ export interface MapState {
   /** Parts that must be visible even when their group is folded. */
   marked: string[];
   panelOpen: boolean;
+  /** A story is playing. It has the map to itself, so pointing does nothing. */
+  telling: boolean;
 }
 
 export interface LensMap {
@@ -53,6 +55,8 @@ export interface LensMap {
   unfold(foldId: string): void;
   /** The parts still waiting inside a numbered dot. */
   members(foldId: string): string[];
+  /** Shows a story up to one of its stops. With `ms`, the dot walks there first. False when something else came in between. */
+  tell(stops: string[], index: number, ms: number): Promise<boolean>;
   screen(id: string): Point;
   destroy(): void;
 }
@@ -128,6 +132,7 @@ export function createLensMap(root: HTMLElement, { nodes, edges, layout, state: 
       if (visible.has(e)) avoid.push(...l.points);
     });
     svg.style.setProperty("--s", partScale.toFixed(3));
+    restWalker();
   };
 
   /** Decides what is folded, then lets parts travel between their dot and their own place. */
@@ -168,8 +173,19 @@ export function createLensMap(root: HTMLElement, { nodes, edges, layout, state: 
     applyFolds();
   };
 
+  // ---- a story: the parts it has been at, and a dot that walks between them ----
+  const walker = svg.querySelector<SVGGElement>(".walker")!;
+  let told: Focus | null = null, stopWalk = () => {}, teller: string | null = null;
+  const putWalker = (p: Point) => walker.setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${partScale.toFixed(3)})`);
+  const restWalker = () => { if (teller) { const p = position[teller]!; putWalker({ x: p.x, y: p.y - radius(teller) - 7 * partScale }); } };
+
   // ---- focus: one part and everything it talks to ----
   const refocus = () => {
+    if (state.telling) {
+      focus = told ?? { nodes: new Set(), edges: new Set() };
+      showFocus();
+      return;
+    }
     const at = hover ?? state.selected;
     // The part you are inside can be selected too. It is not on this map.
     const id = at && (foldById.has(at) || position[at]) ? (isFold(at) ? at : seat(at)) : null;
@@ -182,6 +198,9 @@ export function createLensMap(root: HTMLElement, { nodes, edges, layout, state: 
       }
       if (isFold(id)) focus.nodes.add(foldById.get(id)!.main);
     }
+    showFocus();
+  };
+  const showFocus = () => {
     svg.classList.toggle("tuned", !!focus);
     partEls.forEach((el, key) => { el.classList.toggle("in", !!focus?.nodes.has(key)); el.classList.toggle("hov", key === hover); });
     edgeEls.forEach((el, key) => el.g.classList.toggle("in", !!focus?.edges.has(key)));
@@ -203,7 +222,7 @@ export function createLensMap(root: HTMLElement, { nodes, edges, layout, state: 
   /** Space the panels take, so the map centres itself in what is left. */
   const insets = () => {
     const narrow = innerWidth < NARROW, open = state.panelOpen;
-    return { left: 24, right: open && !narrow ? 392 : 24, top: narrow ? 112 : 16, bottom: narrow ? (open ? root.clientHeight * 0.48 : 150) : 16 };
+    return { left: 24, right: open && !narrow ? 392 : 24, top: narrow ? 112 : 16, bottom: narrow ? (state.telling ? 230 : open ? root.clientHeight * 0.48 : 150) : 16 };
   };
   const centred = (p: Point, k: number): Camera => {
     const n = insets();
@@ -256,7 +275,7 @@ export function createLensMap(root: HTMLElement, { nodes, edges, layout, state: 
   };
 
   // ---- pointer ----
-  const point = (id: string | null) => { if (hover === id || dead) return; hover = id; refocus(); draw(); events.onHover(id); };
+  const point = (id: string | null) => { if (state.telling) id = null; if (hover === id || dead) return; hover = id; refocus(); draw(); events.onHover(id); };
   let hoverTimer = 0, dragged = false, pinch = 0, drag: { x: number; y: number; cam: Camera } | null = null;
   const pointers = new Map<number, Point>();
   const nodeUnder = (e: Event) => (e.target as Element).closest<HTMLElement | SVGElement>("[data-node]")?.dataset.node ?? null;
@@ -308,6 +327,21 @@ export function createLensMap(root: HTMLElement, { nodes, edges, layout, state: 
   root.addEventListener("focusin", (e) => { if ((e.target as Element).matches(":focus-visible")) point(nodeUnder(e)); }, on);
   root.addEventListener("focusout", (e) => { if (!root.contains(e.relatedTarget as Node | null)) point(null); }, on);
 
+  // The arrow keys go to the closest part on that side.
+  root.addEventListener("keydown", (e) => {
+    const way = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+    const from = way && nodeUnder(e);
+    if (!way || !from || state.telling) return;
+    e.preventDefault();
+    const a = place(from), names = labels.filter((l) => l.id && l.id !== from && (isFold(l.id) ? foldById.get(l.id)!.parts.some(folded) : !folded(l.id)));
+    let best: LabelItem | null = null, least = Infinity;
+    for (const l of names) {
+      const b = place(l.id!), along = (b.x - a.x) * way[0]! + (b.y - a.y) * way[1]!, aside = Math.abs((b.x - a.x) * way[1]!) + Math.abs((b.y - a.y) * way[0]!);
+      if (along > 1 && along + aside * 2 < least) { least = along + aside * 2; best = l; }
+    }
+    best?.el.querySelector<HTMLElement>(".label-text")!.focus();
+  }, on);
+
   /** Right after a level change the same scroll is often still going. */
   let calmUntil = performance.now() + (arrival ? 700 : 0);
   const nearest = (p: Point) => {
@@ -317,7 +351,7 @@ export function createLensMap(root: HTMLElement, { nodes, edges, layout, state: 
   };
   root.addEventListener("wheel", (e) => {
     e.preventDefault();
-    if (leaving || performance.now() < calmUntil) return;
+    if (leaving || state.telling || performance.now() < calmUntil) return;
     const p = local(e.clientX, e.clientY), zoom = cam.k / fitK, closer = e.deltaY < 0;
     if (closer && zoom > 3) {
       const id = hover ?? nearest(p), node = nodes.find((n) => n.id === id);
@@ -358,8 +392,14 @@ export function createLensMap(root: HTMLElement, { nodes, edges, layout, state: 
     get zoomLevel() { return cam.k / fitK; },
     camera: () => ({ ...cam }),
     update(next) {
-      const wasOpen = state.panelOpen;
+      const wasOpen = state.panelOpen, wasTelling = state.telling;
       state = next;
+      svg.classList.toggle("telling", next.telling);
+      if (next.telling !== wasTelling) {
+        stopWalk(); told = teller = null; hover = null;
+        if (!next.telling) partEls.forEach((el) => el.classList.remove("now"));
+        void fly(whole(), 420);
+      }
       force([...(next.selected ? [next.selected] : []), ...next.marked]);
       refocus();
       draw();
@@ -387,10 +427,34 @@ export function createLensMap(root: HTMLElement, { nodes, edges, layout, state: 
       if (f && main) void fly(centred({ x: (f.x * 2 + main.x) / 3, y: (f.y * 2 + main.y) / 3 }, fitK * 2.1), 760);
     },
     members: (foldId) => foldById.get(foldId)?.parts.filter(folded) ?? [],
+    tell(stops, index, ms) {
+      stopWalk();
+      const past = stops.slice(0, index + 1), me = past[index]!;
+      // Each stop hangs on the latest part before it that it has an arrow with.
+      const lineTo = (i: number) => {
+        for (let j = i - 1; j >= 0; j--) { const hit = edges.find((e) => e.from === past[j] && e.to === past[i]) ?? edges.find((e) => e.to === past[j] && e.from === past[i]); if (hit) return hit; }
+        return undefined;
+      };
+      told = { nodes: new Set(past), edges: new Set(past.flatMap((_, i) => lineTo(i)?.id ?? [])) };
+      partEls.forEach((el, id) => el.classList.toggle("now", id === me));
+      refocus(); draw();
+      const edge = index && ms && !reducedMotion() ? lineTo(index) : undefined;
+      if (!edge) { teller = me; restWalker(); return Promise.resolve(true); }
+      teller = null;
+      const back = edge.to !== me;
+      return new Promise((resolve) => {
+        const stop = animate(ms, (t) => {
+          const { points } = line(edge), at = easeInOut(t) * (points.length - 1), i = Math.min(points.length - 2, Math.floor(at));
+          const pick = (j: number) => points[back ? points.length - 1 - j : j]!, a = pick(i), b = pick(i + 1);
+          putWalker({ x: a.x + (b.x - a.x) * (at - i), y: a.y + (b.y - a.y) * (at - i) });
+        }, () => { teller = me; restWalker(); stopWalk = () => {}; resolve(true); });
+        stopWalk = () => { stop(); stopWalk = () => {}; resolve(false); };
+      });
+    },
     screen: (id) => toScreen(place(isFold(id) ? id : seat(id))),
     destroy() {
       dead = true;
-      stopFlight(); stopFolding(); clearTimeout(hoverTimer);
+      stopWalk(); stopFlight(); stopFolding(); clearTimeout(hoverTimer);
       listeners.abort(); resizer.disconnect(); root.classList.remove("leaving");
     },
   };

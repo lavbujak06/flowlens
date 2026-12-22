@@ -1,11 +1,14 @@
 import type { QuizQuestion } from "@flowlens/schema";
 import { Mark } from "../icons";
+import { Plain } from "../words/Plain";
 import { shuffledOptions } from "./question";
 
-export function QuizPanel({ questions, index, onIndex, answerTo, onAnswer, onRetry, total, totalRight }: {
+export function QuizPanel({ questions, index, onIndex, answerTo, onAnswer, onRetry, total, totalRight, onLeaveChanges }: {
   questions: QuizQuestion[]; index: number; onIndex: (i: number) => void;
   answerTo: (q: QuizQuestion) => string | undefined; onAnswer: (q: QuizQuestion, optionId: string) => void; onRetry: () => void;
   total: number; totalRight: number;
+  /** Set while the questions are only those about the last change. */
+  onLeaveChanges?: () => void;
 }) {
   const q = questions[index], score = <p className="score">Whole map: {totalRight} of {total} right</p>;
   if (!q) return <aside className="card quiz" aria-label="Quiz"><p className="summary">This level has no questions. Go back up, or into another part.</p>{score}</aside>;
@@ -14,6 +17,7 @@ export function QuizPanel({ questions, index, onIndex, answerTo, onAnswer, onRet
   const allAnswered = questions.every((x) => answerTo(x) !== undefined);
   return (
     <aside className="card quiz" aria-label="Quiz">
+      {onLeaveChanges && <p className="count about-change"><b>About your last change</b><button onClick={onLeaveChanges}>All questions</button></p>}
       <p className="count"><span>Question {index + 1} of {questions.length}</span><span>{questions.filter((x) => answerTo(x) === x.answerId).length} right</span></p>
       <h2>{q.prompt}</h2>
       <div className="options">
@@ -28,7 +32,7 @@ export function QuizPanel({ questions, index, onIndex, answerTo, onAnswer, onRet
       </div>
       {answered && (
         <div className="verdict" data-result={right ? "right" : "wrong"} role="status">
-          <b>{right ? "Correct" : "Not quite"}</b><p>{q.explanation}</p>
+          <b>{right ? "Correct" : "Not quite"}</b><Plain>{q.explanation}</Plain>
         </div>
       )}
       <div className="steps">

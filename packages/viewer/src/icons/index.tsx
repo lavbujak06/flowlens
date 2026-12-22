@@ -17,6 +17,10 @@ const marks = {
   info: "M9 8v5M9 5.2v.1",
   plus: "M9 3.5v11M3.5 9h11",
   minus: "M3.5 9h11",
+  play: "M6 4.2v9.6L13.8 9z",
+  pause: "M6.5 4.5v9M11.5 4.5v9",
+  back: "M11 4.5L6.5 9l4.5 4.5",
+  again: "M14.5 9a5.5 5.5 0 11-1.8-4.1M13.2 2v3.4H9.8",
   fit: "M3 7V3h4M11 3h4v4M15 11v4h-4M7 15H3v-4",
 };
 

@@ -1,7 +1,8 @@
 import { readFileSync, existsSync } from "node:fs";
 import { resolve as resolvePath, isAbsolute } from "node:path";
 import { validateFlow, type FlowDocument, type FlowNode, type Issue } from "@flowlens/schema";
-import { filesOf, projectRoot } from "./project.js";
+import { mentions } from "./files.js";
+import { allEdges, filesOf, projectRoot } from "./project.js";
 
 const useColor = !process.env.NO_COLOR && process.stdout.isTTY;
 const paint = (code: number) => (s: string) => (useColor ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -15,8 +16,8 @@ export function formatIssues(issues: Issue[]): string {
     .join("\n");
 }
 
-/** Warn about files the map names that are not on disk, so invented paths do not slip through. */
-export function missingFileIssues(doc: FlowDocument, root: string): Issue[] {
+/** Compares the map with the files on disk, so invented paths and invented arrows do not slip through. */
+export function codeIssues(doc: FlowDocument, root: string): Issue[] {
   const issues: Issue[] = [];
   const check = (file: string, path: string) => {
     const full = isAbsolute(file) ? file : resolvePath(root, file);
@@ -30,6 +31,12 @@ export function missingFileIssues(doc: FlowDocument, root: string): Issue[] {
     });
   walk(doc.children, "$");
   doc.vulnerabilities.forEach((v, i) => v.files.forEach((f, j) => check(f, `$.vulnerabilities[${i}].files[${j}]`)));
+  allEdges(doc).forEach(({ id, from, to, proof }) => {
+    if (!proof) return;
+    const found = mentions(root, proof.file, proof.text), arrow = `the arrow "${id}" (${from} to ${to})`;
+    if (found === null) issues.push({ level: "warning", path: id, message: `${arrow} gives "${proof.file}" as its proof, which is not there; find where this handoff really happens, or remove the arrow` });
+    else if (!found) issues.push({ level: "warning", path: id, message: `${arrow} gives "${proof.text}" as its proof, but ${proof.file} does not contain that; look again, and remove the arrow if the handoff is not in the code` });
+  });
   return issues;
 }
 
@@ -44,7 +51,7 @@ export function runValidate(file: string, root = projectRoot(file)): ValidateRes
   catch (e) { return { code: 1, output: `${red("error")} ${file} is not valid JSON: ${(e as Error).message}`, viewable: false }; }
 
   const result = validateFlow(json);
-  if (result.doc && result.ok) result.issues.push(...missingFileIssues(result.doc, root));
+  if (result.doc && result.ok) result.issues.push(...codeIssues(result.doc, root));
   const errors = result.issues.filter((i) => i.level === "error");
   const warnings = result.issues.filter((i) => i.level === "warning");
 

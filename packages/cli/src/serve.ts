@@ -2,8 +2,11 @@ import { createServer, type ServerResponse } from "node:http";
 import { existsSync, readFileSync, statSync, watch } from "node:fs";
 import { basename, dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { isSavedMap, paths, projectRoot, readMap } from "./project.js";
+import { readChanges } from "./changes.js";
 import { getStatus, readSaved } from "./status.js";
 
 const TYPES: Record<string, string> = {
@@ -34,9 +37,31 @@ export function openBrowser(url: string) {
   } catch { /* ignore */ }
 }
 
-export interface ServeOptions { file: string; port: number; viewerDir: string }
+export interface ServeOptions { file: string; port: number; viewerDir: string; version?: string; onStop?: () => void }
 
-export async function startServer({ file, port, viewerDir }: ServeOptions): Promise<{ url: string; close: () => void }> {
+/** If a port is busy, this many after it are tried, so that a map that is already open can be found again. */
+const PORTS = 10;
+
+/** Tells the maps on one computer apart without giving away where they are. */
+const nameOf = (file: string) => createHash("sha256").update(resolve(file)).digest("hex").slice(0, 16);
+
+export interface RunningMap { url: string; version: string; stop: () => Promise<void> }
+
+/** The server that already shows this map, if there is one. */
+export async function findRunning(file: string, firstPort: number): Promise<RunningMap | null> {
+  const ask = async (port: number): Promise<RunningMap | null> => {
+    const url = `http://localhost:${port}`;
+    try {
+      const about = await (await fetch(`${url}/__about`, { signal: AbortSignal.timeout(500) })).json() as { flowlens?: string; map?: string };
+      if (about?.map !== nameOf(file) || typeof about.flowlens !== "string") return null;
+      return { url, version: about.flowlens, stop: async () => { await fetch(`${url}/__stop`, { method: "POST", headers: { "x-flowlens": "stop" } }); } };
+    } catch { return null; }
+  };
+  const found = await Promise.all(Array.from({ length: PORTS }, (_, i) => firstPort + i).filter((p) => p > 0 && p < 65536).map(ask));
+  return found.find((f) => f !== null) ?? null;
+}
+
+export async function startServer({ file, port, viewerDir, version = "", onStop }: ServeOptions): Promise<{ url: string; close: () => void; viewers: () => number }> {
   const clients = new Set<ServerResponse>();
   let timer: NodeJS.Timeout | undefined;
   // Tell open pages to reload when the agent rewrites flow.json.
@@ -66,12 +91,24 @@ export async function startServer({ file, port, viewerDir }: ServeOptions): Prom
       } catch { res.writeHead(404).end("map not found or not finished"); }
       return;
     }
-    // Which parts are behind the code. Null for a map that is not saved in a project.
+    if (url.pathname === "/__about") {
+      res.writeHead(200, { "content-type": TYPES[".json"], "cache-control": "no-store" });
+      res.end(JSON.stringify({ flowlens: version, map: nameOf(file) }));
+      return;
+    }
+    // Another website cannot send this header without asking first, and the answer to that is no.
+    if (url.pathname === "/__stop") {
+      if (!onStop || req.method !== "POST" || req.headers["x-flowlens"] !== "stop") { res.writeHead(403).end("forbidden"); return; }
+      res.writeHead(204).end();
+      onStop();
+      return;
+    }
+    // Which parts are behind the code, and what the last update changed. Null for a map that is not saved in a project.
     if (url.pathname === "/status.json") {
       const saved = root ? readSaved(root) : null;
       const status = root && saved && "doc" in saved ? getStatus(root, saved.doc) : null;
       res.writeHead(200, { "content-type": TYPES[".json"], "cache-control": "no-store" });
-      res.end(JSON.stringify(status));
+      res.end(JSON.stringify(status && { ...status, last: readChanges(root!) }));
       return;
     }
     if (url.pathname === "/__events") {
@@ -99,15 +136,38 @@ export async function startServer({ file, port, viewerDir }: ServeOptions): Prom
   });
 
   const listen = (p: number) => new Promise<number>((ok, fail) => {
-    server.once("error", fail);
+    server.removeAllListeners("error").once("error", fail);
     // Bind to loopback only: this is a local tool and must not be reachable from the network.
     server.listen(p, "127.0.0.1", () => { boundPort = (server.address() as { port: number }).port; ok(boundPort); });
   });
-  let actual: number;
-  try { actual = await listen(port); }
-  catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== "EADDRINUSE") throw e;
-    actual = await listen(0);
+  let actual = 0;
+  for (let i = 0; !actual; i++) {
+    const next = port + i;
+    try { actual = await listen(port && i < PORTS && next < 65536 ? next : 0); }
+    catch (e) { if ((e as NodeJS.ErrnoException).code !== "EADDRINUSE") throw e; }
   }
-  return { url: `http://localhost:${actual}`, close: () => { watchers.forEach((w) => w.close()); clients.forEach((c) => c.end()); server.close(); } };
+  return { url: `http://localhost:${actual}`, close: () => { watchers.forEach((w) => w.close()); clients.forEach((c) => c.end()); server.close(); }, viewers: () => clients.size };
+}
+
+/** With no page open for this long, a server in the background stops by itself. */
+const IDLE = 30 * 60_000;
+
+/** Stops when nobody has looked at the map for a while. */
+export function stopWhenIdle(viewers: () => number, stop: () => void, idle = IDLE) {
+  let last = Date.now();
+  const timer = setInterval(() => {
+    if (viewers()) last = Date.now();
+    else if (Date.now() - last > idle) { clearInterval(timer); stop(); }
+  }, Math.min(30_000, idle / 2));
+}
+
+/** Starts the server as a program of its own, so the command that asked for it can finish. */
+export function startInBackground(file: string, port: number): Promise<string> {
+  return new Promise((ok, fail) => {
+    const child = spawn(process.execPath, [process.argv[1]!, "open", file, "--wait", "--no-open", "--port", String(port)], { cwd: homedir(), detached: true, windowsHide: true, stdio: ["ignore", "ignore", "ignore", "ipc"] });
+    const failed = () => fail(new Error("The map could not be opened in the background. Run flowlens open --wait to see why."));
+    child.once("error", failed);
+    child.once("exit", failed);
+    child.once("message", (m) => { child.disconnect(); child.unref(); ok((m as { url: string }).url); });
+  });
 }
