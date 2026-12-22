@@ -1,63 +1,99 @@
 import { useEffect, useState } from "react";
-import { validateFlow, type FlowDocument, type Issue } from "@flowlens/schema";
+import { validateFlow, type FlowDocument, type Issue, type QuizQuestion } from "@flowlens/schema";
 import { FlowCanvas } from "./canvas/FlowCanvas";
 import { Breadcrumbs } from "./breadcrumbs/Breadcrumbs";
 import { Inspector } from "./inspector/Inspector";
 import { VulnerabilitiesTab } from "./vulns/VulnerabilitiesTab";
 import { QuizPanel } from "./quiz/QuizPanel";
 import { useStoredAnswers } from "./quiz/storage";
+import { questionKey } from "./quiz/question";
 import { resolveScope, findNodePath, allQuestions } from "./scope";
 
 type Tab = "map" | "quiz" | "vulns" | "gaps";
 
+/** Why the newest flow.json is not on screen. */
+type Problem = { kind: "unreadable" } | { kind: "invalid"; errors: Issue[] };
+
+async function readMap(): Promise<unknown> {
+  try {
+    const res = await fetch("/flow.json", { cache: "no-store" });
+    if (res.ok) return await res.json();
+  } catch { /* missing, or half-written */ }
+  // Plain `vite dev` has no map to serve, so it uses the example. Shipped builds never contain it:
+  // showing another project in place of the reader's own would be worse than showing nothing.
+  if (import.meta.env.DEV) return (await import("../../../examples/voice-notes.flow.json")).default;
+  return null;
+}
+
 export default function App() {
   const [doc, setDoc] = useState<FlowDocument | null>(null);
-  const [errors, setErrors] = useState<Issue[]>([]);
+  const [problem, setProblem] = useState<Problem | null>(null);
 
   useEffect(() => {
-    // The CLI serves the user's map at /flow.json. In plain `vite dev` there is none, so use the bundled example.
+    let latest = 0;
     const load = async () => {
-      try {
-        let res = await fetch("/flow.json", { cache: "no-store" });
-        let json: unknown;
-        try { json = res.ok ? await res.json() : null; } catch { json = null; }
-        if (!json) json = await (await fetch("/mock/voice-notes.flow.json")).json();
-        const r = validateFlow(json);
-        if (r.doc && r.ok) { setDoc(r.doc); setErrors([]); }
-        else setErrors(r.issues.filter((i) => i.level === "error"));
-      } catch (e) {
-        setErrors([{ level: "error", path: "$", message: String(e) }]);
-      }
+      const mine = ++latest;
+      const json = await readMap();
+      if (mine !== latest) return; // a newer change is already loading
+      if (json === null) { setProblem({ kind: "unreadable" }); return; }
+      const r = validateFlow(json);
+      // A map that only needs better content is still worth showing. `flowlens validate` lists what to fix.
+      if (r.doc && r.viewable) { setDoc(r.doc); setProblem(null); }
+      else setProblem({ kind: "invalid", errors: r.issues.filter((i) => i.level === "error") });
     };
     load();
     // The CLI tells the page when flow.json is rewritten.
     const events = typeof EventSource === "undefined" ? null : new EventSource("/__events");
     events?.addEventListener("message", () => { load(); });
-    return () => events?.close();
+    return () => { latest = -1; events?.close(); };
   }, []);
 
-  if (errors.length)
+  if (!doc) return problem ? <NoMap problem={problem} /> : <div className="label-caps p-6">Loading…</div>;
+  return (
+    <div className="flex h-full flex-col">
+      {problem && (
+        <div role="alert" className="border-b px-5 py-2 text-sm" style={{ borderColor: "var(--danger)", color: "var(--ink)" }}>
+          {problem.kind === "unreadable"
+            ? "Waiting for a valid flow.json. You are looking at the last good version of your map."
+            : "The newest flow.json has errors, so you are looking at the last good version. Run flowlens validate to see them."}
+        </div>
+      )}
+      {/* A different project starts fresh, with its own saved answers. */}
+      <div className="min-h-0 flex-1"><Viewer key={doc.project.name} doc={doc} /></div>
+    </div>
+  );
+}
+
+function NoMap({ problem }: { problem: Problem }) {
+  if (problem.kind === "unreadable")
     return (
-      <div className="p-6">
-        <h1 className="mb-2 text-lg font-semibold" style={{ color: "var(--danger)" }}>This flow.json is not valid</h1>
-        <ul className="list-disc pl-5 text-sm">{errors.map((e, i) => <li key={i}><code>{e.path}</code> {e.message}</li>)}</ul>
+      <div role="alert" className="p-6">
+        <h1 className="mb-2 text-lg font-semibold">Waiting for a valid flow.json</h1>
+        <p className="text-sm">The file is missing or not finished yet. This page updates by itself when it is ready.</p>
       </div>
     );
-  if (!doc) return <div className="label-caps p-6">Loading…</div>;
-  return <Viewer doc={doc} />;
+  return (
+    <div role="alert" className="p-6">
+      <h1 className="mb-2 text-lg font-semibold" style={{ color: "var(--danger)" }}>This flow.json is not valid</h1>
+      <ul className="list-disc pl-5 text-sm">{problem.errors.map((e, i) => <li key={i}><code>{e.path}</code> {e.message}</li>)}</ul>
+    </div>
+  );
 }
 
 function Viewer({ doc }: { doc: FlowDocument }) {
-  const [path, setPath] = useState<string[]>([]);
+  const [requestedPath, setPath] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("map");
   const [qIndex, setQIndex] = useState(0);
-  // Answers live in this browser only; the key changes when a new map is generated.
-  const [answers, setAnswers] = useStoredAnswers(`flowlens:quiz:${doc.project.name}:${doc.generatedAt}`);
+  // Answers live in this browser only, stored per question text (see questionKey).
+  const [answers, setAnswers] = useStoredAnswers(`flowlens:answers:${doc.project.name}`);
+  const answerTo = (q: QuizQuestion) => answers[questionKey(q)];
 
   const go = (next: string[]) => { setPath(next); setSelectedId(null); setQIndex(0); };
 
-  const { view, trail } = resolveScope(doc, path);
+  const { view, trail } = resolveScope(doc, requestedPath);
+  // After a live reload the level you were in may be gone; continue from the deepest one that still exists.
+  const path = trail[trail.length - 1]!.path;
   const key = path.join("/") || "root";
   const selected = tab === "map" ? view.children.find((c) => c.id === selectedId) ?? null : null;
   const flagged = new Set(doc.vulnerabilities.flatMap((v) => findNodePath(doc.children, v.nodeId) ?? []));
@@ -65,12 +101,12 @@ function Viewer({ doc }: { doc: FlowDocument }) {
   // In the quiz, an answered question lights up the parts of the diagram it was about.
   const question = tab === "quiz" ? view.quiz[Math.min(qIndex, view.quiz.length - 1)] : undefined;
   const highlight: Record<string, "right" | "wrong"> = {};
-  if (question && answers[question.id] !== undefined) {
-    const result = answers[question.id] === question.answerId ? "right" : "wrong";
+  if (question && answerTo(question) !== undefined) {
+    const result = answerTo(question) === question.answerId ? "right" : "wrong";
     question.focusNodeIds.forEach((id) => { highlight[id] = result; });
   }
   const everything = allQuestions(doc);
-  const totalRight = everything.filter((q) => answers[q.id] === q.answerId).length;
+  const totalRight = everything.filter((q) => answerTo(q) === q.answerId).length;
 
   const labelOf = (id: string) => {
     const find = (nodes: typeof doc.children): string | null => {
@@ -92,7 +128,7 @@ function Viewer({ doc }: { doc: FlowDocument }) {
   };
   const retryLevel = () => {
     const next = { ...answers };
-    view.quiz.forEach((q) => { delete next[q.id]; });
+    view.quiz.forEach((q) => { delete next[questionKey(q)]; });
     setAnswers(next);
     setQIndex(0);
   };
@@ -139,10 +175,12 @@ function Viewer({ doc }: { doc: FlowDocument }) {
             <FlowCanvas children={view.children} edges={view.edges} selectedId={selectedId} flagged={flagged} highlight={highlight}
               onSelect={setSelectedId} onDrill={(id) => go([...path, id])} />
           </div>
-          {selected && <Inspector node={selected} onClose={() => setSelectedId(null)} onDrill={() => go([...path, selected.id])} />}
+          {selected && <Inspector node={selected} findings={doc.vulnerabilities.filter((v) => v.nodeId === selected.id)}
+            findingsInside={doc.vulnerabilities.filter((v) => v.nodeId !== selected.id && findNodePath([selected], v.nodeId)).length}
+            onShowFindings={() => setTab("vulns")} onClose={() => setSelectedId(null)} onDrill={() => go([...path, selected.id])} />}
           {tab === "quiz" && (
             <QuizPanel levelTitle={view.title} questions={view.quiz} index={Math.min(qIndex, Math.max(view.quiz.length - 1, 0))}
-              onIndex={setQIndex} answers={answers} onAnswer={(qid, opt) => setAnswers({ ...answers, [qid]: opt })}
+              onIndex={setQIndex} answerTo={answerTo} onAnswer={(q, opt) => setAnswers({ ...answers, [questionKey(q)]: opt })}
               onRetry={retryLevel} total={everything.length} totalRight={totalRight} />
           )}
         </main>

@@ -50,9 +50,10 @@ async function main(argv: string[]): Promise<number> {
   if (cmd === "open") {
     if (!file) { console.error("Missing file. Usage: flowlens open <flow.json>"); return 1; }
     const path = resolve(file);
-    // Refuse to open a broken map: the viewer would only show an error page.
+    // Refuse a map the viewer cannot draw. One that only needs better content still opens.
     const check = runValidate(path);
-    if (check.code) { console.error(check.output); return 1; }
+    if (!check.viewable) { console.error(check.output); return 1; }
+    if (check.code) console.error(`${check.output}\nOpening it anyway.\n`);
     const port = portArg === undefined ? 4173 : Number(portArg);
     if (!Number.isInteger(port) || port < 0 || port > 65535) { console.error(`Invalid --port: ${portArg}`); return 1; }
     const viewerDir = findViewerDir();

@@ -223,11 +223,11 @@
                 },
                 {
                   "id": "b",
-                  "text": "whisperService.ts, because it called OpenAI"
+                  "text": "whisperService.ts, because it called OpenAI and saw the error first"
                 },
                 {
                   "id": "c",
-                  "text": "dbClient.ts, because it saves the error"
+                  "text": "dbClient.ts, because it saves the error for the page to read"
                 }
               ],
               "answerId": "a",
@@ -267,7 +267,7 @@
               "options": [
                 {
                   "id": "a",
-                  "text": "It is retried later from a queue"
+                  "text": "It waits in a queue and is saved again later"
                 },
                 {
                   "id": "b",
@@ -472,11 +472,11 @@
         },
         {
           "id": "b",
-          "text": "Browsers cannot send audio files"
+          "text": "Browsers cannot send audio files to a service on another domain"
         },
         {
           "id": "c",
-          "text": "OpenAI only accepts requests from databases"
+          "text": "OpenAI only accepts requests that come from a database server"
         }
       ],
       "answerId": "a",

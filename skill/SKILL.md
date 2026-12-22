@@ -38,6 +38,7 @@ Write `.flowlens/context.md` as you go, in plain notes: the stack, every entry p
 - Top level: 2 to 9 nodes. The top level shows the whole picture; lower levels show how one node works inside.
 - Nodes with `kind: "module"` are the floor: they list the `files` they stand for and have no children. `actor` nodes (a user, an outside system) are also leaves.
 - `system`, `feature` and `step` nodes may have children. Only add children where there is something worth seeing. Keep depth to 4 or less in practice (hard limit 6).
+- Every node must have at least one edge to another node in its level. If nothing connects to it, either you missed a handoff or it belongs in `notMapped`.
 - An edge is data handed from one node to another **within the same level**. Label it with what is handed over ("audio file", "user id"), not how.
 - Pick each icon from the fixed list in `references/schema.md`. Do not invent icons.
 - Keep labels under 32 characters. Use kebab-case ids, unique across the whole file.
@@ -55,7 +56,7 @@ Read `references/quiz.md`. Each zoom level needs 2 to 5 questions built from wha
 ## 6. Validate, then open
 
 1. Write the file as `flow.json` in the project root (or the path the user gave). Write the JSON directly with your file-writing tool. Do not generate it with a helper script, which only adds a step that can fail.
-2. Run `npx flowlens validate flow.json`. It lists each problem with a JSON path. Fix every error and run it again until it says the file is valid. It also warns when a file named in the map does not exist (invented or mistyped paths: look up the real path) and when the quiz answers cluster in one option position (rotate them). Do not tell the user it is done before the errors and those warnings are gone.
+2. Run `npx flowlens validate flow.json`. It lists each problem with a JSON path. Fix every error and run it again until it says the file is valid. It also prints warnings. Fix these too: a file that does not exist (look up the real path), explanations that are too short or repeated (say what each part really does), and a quiz whose right answer is usually the longest option (lengthen the wrong ones). A "may be source code" warning needs a look: reword it if it is code, leave it if it is an ordinary sentence. Do not tell the user it is done before the errors are gone and every other warning is dealt with.
 3. Run `npx flowlens open flow.json`. Tell the user the address it prints, and that editing `flow.json` reloads the page. (If the user said not to open it, stop after validate.)
 
 ## 7. Report

@@ -1,4 +1,5 @@
 import type { Vulnerability, Severity } from "@flowlens/schema";
+import { CONFIDENCE } from "./confidence";
 
 const ORDER: Severity[] = ["critical", "high", "medium", "low"];
 const COLOR: Record<Severity, string> = {
@@ -31,6 +32,7 @@ export function VulnerabilitiesTab({ vulns, nodeLabel, onShow }: {
         <article key={v.id} className="glass rounded-xl p-5" style={{ borderColor: COLOR[v.severity] }}>
           <div className="mb-3 flex flex-wrap items-center gap-3">
             <span className="label-caps rounded border px-2 py-0.5" style={{ color: COLOR[v.severity], borderColor: COLOR[v.severity] }}>{v.severity}</span>
+            <span className="label-caps rounded border px-2 py-0.5" title={CONFIDENCE[v.confidence].hint} style={{ color: CONFIDENCE[v.confidence].color, borderColor: CONFIDENCE[v.confidence].color }}>{CONFIDENCE[v.confidence].label}</span>
             <h2 className="min-w-0 flex-1 text-base font-semibold tracking-wide text-[var(--ink)]">{v.title}</h2>
           </div>
           <div className="space-y-3">

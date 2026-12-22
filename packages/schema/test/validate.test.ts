@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { validateFlow, looksLikeCode } from "../src/index.js";
+import { validateFlow, looksLikeCode, mightBeCode } from "../src/index.js";
 
 const load = () =>
   JSON.parse(readFileSync(fileURLToPath(new URL("../../../examples/voice-notes.flow.json", import.meta.url)), "utf8"));
@@ -118,12 +118,69 @@ describe("no raw code", () => {
     ["function definition", "It calls function(req, res) to answer"],
     ["code statement", "import fs from 'fs'"],
     ["object literal", "Sends { userId: 1 } to the server"],
+    ["if statement", "if (req.user.id !== note.ownerId) return res.status(403)"],
+    ["SQL query", "SELECT * FROM users WHERE id = $1"],
+    ["variable declaration", "let user = await load()"],
+    ["Python function", "def save(note):"],
   ])("flags %s in an inspector field", (_name, bad) => {
     const e = errorsFor((d) => { d.children[0].inspector.summary = bad; });
     expect(e.some((i) => i.message.includes("source code"))).toBe(true);
   });
   it("allows plain sentences with quotes and file names", () => {
-    expect(looksLikeCode("audioRoute.ts hands the 'transcript' to dbClient.ts")).toBeNull();
+    expect(mightBeCode("audioRoute.ts hands the 'transcript' to dbClient.ts")).toBeNull();
+  });
+});
+
+describe("ordinary wording is not code", () => {
+  it.each([
+    "import contacts", "export CSV file", "let user in", "const value", "export default settings", "import photos from the phone",
+    "select notes from the list", "Asks if (and only if) the user is signed in", "Checks if (e.g. on mobile) sound is allowed",
+    "delete from trash", "the function (when on) sends mail", "calls /users/{id}", "update settings", "class list",
+  ])("accepts %s as an edge label with no warning", (label) => {
+    const d = load();
+    d.edges[0].label = label;
+    expect(validateFlow(d).issues).toEqual([]);
+  });
+  it.each(["form => server", "calls audioRoute.save(note)", "Uses req.user to decide", "signed in && owner"])("only warns about %s", (label) => {
+    const d = load();
+    d.edges[0].label = label;
+    const r = validateFlow(d);
+    expect(r.ok).toBe(true);
+    expect(r.issues.map((i) => i.level)).toEqual(["warning"]);
+  });
+});
+
+describe("weak maps", () => {
+  it("rejects a top level with no edges, once", () => {
+    const e = errorsFor((d) => { d.edges = []; });
+    expect(e.map((i) => i.path)).toEqual(["$.edges"]);
+  });
+  it("rejects a node nothing is connected to", () => {
+    const e = errorsFor((d) => { const id = d.children[0].id; d.edges = d.edges.filter((x: any) => x.from !== id && x.to !== id); });
+    expect(e).toHaveLength(1);
+    expect(e[0]!.message).toContain("not connected");
+  });
+  it("does not count an edge from a node to itself as a connection", () => {
+    const e = errorsFor((d) => { const id = d.children[0].id; d.edges.forEach((x: any) => { if (x.from === id) x.to = id; }); });
+    expect(e.some((i) => i.message.includes("not connected"))).toBe(true);
+  });
+  it("rejects options that say the same thing", () => {
+    const e = errorsFor((d) => { d.quiz[0].options[1].text = ` ${d.quiz[0].options[0].text.toUpperCase()}. `; });
+    expect(e.some((i) => i.message.includes("same thing"))).toBe(true);
+  });
+  it("warns about filler explanations", () => {
+    const d = load();
+    const walk = (s: any) => (s.children ?? []).forEach((c: any) => { for (const k in c.inspector) c.inspector[k] = "Does stuff."; walk(c); });
+    walk(d);
+    const messages = validateFlow(d).issues.map((i) => i.message);
+    expect(messages.some((m) => m.includes("too short"))).toBe(true);
+    expect(messages.some((m) => m.includes("same summary"))).toBe(true);
+  });
+  it("can still be drawn, unlike a map with broken structure", () => {
+    const weak = load(); weak.edges = [];
+    expect(validateFlow(weak)).toMatchObject({ ok: false, viewable: true });
+    const broken = load(); broken.edges[0].to = "ghost";
+    expect(validateFlow(broken)).toMatchObject({ ok: false, viewable: false });
   });
 });
 
@@ -141,18 +198,28 @@ describe("notMapped", () => {
   });
 });
 
-describe("quiz answer positions", () => {
-  it("warns when most answers share one option position", () => {
-    const d = load();
+describe("a quiz that gives itself away", () => {
+  const questions = (d: any) => {
     const flat: any[] = [];
-    const walk = (s: any) => { (s.quiz ?? []).forEach((q: any) => flat.push(q)); (s.children ?? []).forEach(walk); };
+    const walk = (s: any) => { flat.push(...(s.quiz ?? [])); (s.children ?? []).forEach(walk); };
     walk(d);
-    flat.forEach((q) => { const first = q.options[0].id; q.answerId = first; });
+    return flat;
+  };
+  it("warns when the right answer is usually the longest option", () => {
+    const d = load();
+    questions(d).forEach((q) => { q.options.find((o: any) => o.id === q.answerId).text += ", with a good deal of extra detail that the others do not have"; });
     const r = validateFlow(d);
     expect(r.ok).toBe(true);
-    expect(r.issues.some((i) => i.level === "warning" && i.message.includes("quiz answers are option 1"))).toBe(true);
+    expect(r.issues.some((i) => i.level === "warning" && i.message.includes("longest option in 7 of 7"))).toBe(true);
   });
-  it("is quiet on the example", () => {
-    expect(validateFlow(load()).issues.filter((i) => i.message.includes("quiz answers"))).toEqual([]);
+  it.each(["Option B is right because it checks first.", "All of the above are true.", "The first option is wrong."])("warns about %s, because options are shuffled", (text) => {
+    const d = load();
+    d.quiz[0].explanation = text;
+    expect(validateFlow(d).issues.some((i) => i.message.includes("shuffles"))).toBe(true);
+  });
+  it("does not mind which position the right answer is in", () => {
+    const d = load();
+    questions(d).forEach((q) => { q.options.sort((a: any) => (a.id === q.answerId ? -1 : 1)); });
+    expect(validateFlow(d).issues).toEqual([]);
   });
 });
