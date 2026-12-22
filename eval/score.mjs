@@ -39,8 +39,8 @@ export function score(flow, testCase) {
   };
 }
 
-// How the right answers are spread across option positions: an agent that always puts the
-// answer first makes a quiz guessable.
+// How often the right answer is the longest option: an agent that does this makes a quiz guessable.
+// Positions are reported too, but the viewer shuffles options, so they do not affect the reader.
 export function quizShape(flow) {
   const qs = [];
   const walk = (s) => {
@@ -53,5 +53,9 @@ export function quizShape(flow) {
     const i = q.options.findIndex((o) => o.id === q.answerId);
     pos[i] = (pos[i] ?? 0) + 1;
   }
-  return { questions: qs.length, answerPositions: pos };
+  const longest = qs.filter((q) => {
+    const right = q.options.find((o) => o.id === q.answerId);
+    return right && q.options.every((o) => o === right || o.text.length < right.text.length);
+  }).length;
+  return { questions: qs.length, answerIsLongest: longest, answerPositions: pos };
 }

@@ -38,11 +38,14 @@ const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…"
 
 const nodeTypes = { flow: FlowNodeView };
 
+/** The first click of a double-click opens the panel. Moving the map before the second click would make it miss. */
+const REFIT_DELAY = 350;
+
 /** The side panel shrinks the canvas, so re-fit the diagram when it opens or closes. */
 function RefitOnPanelChange({ open }: { open: boolean }) {
   const { fitView } = useReactFlow();
   useEffect(() => {
-    const t = setTimeout(() => fitView({ padding: 0.2, duration: 250 }), 60);
+    const t = setTimeout(() => fitView({ padding: 0.2, duration: 250 }), REFIT_DELAY);
     return () => clearTimeout(t);
   }, [open, fitView]);
   return null;

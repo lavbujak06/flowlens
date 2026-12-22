@@ -13,7 +13,7 @@ All objects are strict: unknown keys are errors. Run `npx flowlens validate flow
 | `generatedAt` | ISO date, e.g. `2026-11-30` |
 | `project` | `{ name, stack: string[] }` |
 | `children` | 2 to 9 nodes |
-| `edges` | edges between the top-level nodes |
+| `edges` | edges between the top-level nodes, at least one; every node must be connected to another |
 | `quiz` | 2 to 5 questions about the top level |
 | `vulnerabilities` | array, may be empty |
 | `notMapped` | optional, up to 30 of `{ name, reason }` (name max 120, reason max 200): real folders, apps or packages you chose not to trace. Required in practice for any project where you left code out |
@@ -38,7 +38,7 @@ Icons: `user`, `screen`, `api`, `service`, `ai-model`, `database`, `storage`, `a
 
 ## Quiz question
 
-`id`, `prompt`, `options` (3 to 4 of `{ id, text }`, ids unique, max 8 chars), `answerId` (one of the option ids), `explanation`, `focusNodeIds` (nodes in the same level).
+`id`, `prompt`, `options` (3 to 4 of `{ id, text }`, ids unique, max 8 chars; no two options may say the same thing), `answerId` (one of the option ids), `explanation`, `focusNodeIds` (nodes in the same level).
 
 ## Vulnerability
 
@@ -46,4 +46,4 @@ Icons: `user`, `screen`, `api`, `service`, `ai-model`, `database`, `storage`, `a
 
 ## No code in text
 
-Text fields are rejected if they contain code fences, `=>`, `function(`, statements starting with `import`/`const`/`let`/`var`/`export`, or `{ key: value }` object literals. Write "the user's id" instead of `req.user.id`.
+Text fields are rejected if they contain clear source code: code fences, arrow functions, `function(`, declarations and imports, `if` statements, `{ key: value }` objects or SQL queries. Ordinary wording such as "import contacts" or "let user in" is fine. Text that only might be code, such as a method call or `req.user`, gets a warning. Write "the user's id" instead of `req.user.id`.

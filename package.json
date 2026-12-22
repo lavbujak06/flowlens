@@ -3,7 +3,9 @@
   "private": true,
   "workspaces": ["packages/*"],
   "scripts": {
+    "build": "npm run build -w flowlens",
     "test": "npm test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w @flowlens/viewer --",
     "typecheck": "npm run typecheck --workspaces --if-present"
   }
 }

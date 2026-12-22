@@ -6,7 +6,7 @@ const useColor = !process.env.NO_COLOR && process.stdout.isTTY;
 const paint = (code: number) => (s: string) => (useColor ? `\x1b[${code}m${s}\x1b[0m` : s);
 const red = paint(31), yellow = paint(33), green = paint(32), dim = paint(2);
 
-export interface ValidateResult { code: 0 | 1; output: string }
+export interface ValidateResult { code: 0 | 1; output: string; viewable: boolean }
 
 export function formatIssues(issues: Issue[]): string {
   return issues
@@ -36,11 +36,11 @@ export function missingFileIssues(doc: FlowDocument, root: string): Issue[] {
 export function runValidate(file: string, root = dirname(file)): ValidateResult {
   let raw: string;
   try { raw = readFileSync(file, "utf8"); }
-  catch { return { code: 1, output: `${red("error")} cannot read ${file}` }; }
+  catch { return { code: 1, output: `${red("error")} cannot read ${file}`, viewable: false }; }
 
   let json: unknown;
   try { json = JSON.parse(raw); }
-  catch (e) { return { code: 1, output: `${red("error")} ${file} is not valid JSON: ${(e as Error).message}` }; }
+  catch (e) { return { code: 1, output: `${red("error")} ${file} is not valid JSON: ${(e as Error).message}`, viewable: false }; }
 
   const result = validateFlow(json);
   if (result.doc && result.ok) result.issues.push(...missingFileIssues(result.doc, root));
@@ -50,9 +50,10 @@ export function runValidate(file: string, root = dirname(file)): ValidateResult 
   if (!result.ok) {
     return {
       code: 1,
+      viewable: result.viewable,
       output: `${formatIssues(result.issues)}\n\n${red(`${errors.length} error${errors.length === 1 ? "" : "s"}`)}${warnings.length ? `, ${warnings.length} warning${warnings.length === 1 ? "" : "s"}` : ""}. Fix the errors and run validate again.`,
     };
   }
-  const tail = warnings.length ? `\n${formatIssues(warnings)}\n\n${yellow(`${warnings.length} warning${warnings.length === 1 ? "" : "s"}`)}. The map is valid, but fix any "not found" paths so every file it names is real.\n` : "";
-  return { code: 0, output: `${green("OK")} ${file} is valid.${tail}` };
+  const tail = warnings.length ? `\n${formatIssues(warnings)}\n\n${yellow(`${warnings.length} warning${warnings.length === 1 ? "" : "s"}`)}. The map is valid, but fix these too.\n` : "";
+  return { code: 0, viewable: true, output: `${green("OK")} ${file} is valid.${tail}` };
 }

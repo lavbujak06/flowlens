@@ -1,6 +1,7 @@
-import type { FlowNode } from "@flowlens/schema";
+import type { FlowNode, Vulnerability } from "@flowlens/schema";
 import { Icon } from "../icons";
 import { canDrill } from "../scope";
+import { CONFIDENCE } from "../vulns/confidence";
 
 const KIND_LABEL: Record<FlowNode["kind"], string> = {
   actor: "Outside the code", system: "System", feature: "Feature", step: "Step", module: "File",
@@ -14,7 +15,9 @@ const FIELDS = [
   ["onFailure", "If it fails"],
 ] as const;
 
-export function Inspector({ node, onClose, onDrill }: { node: FlowNode; onClose: () => void; onDrill: () => void }) {
+export function Inspector({ node, findings, findingsInside, onShowFindings, onClose, onDrill }: {
+  node: FlowNode; findings: Vulnerability[]; findingsInside: number; onShowFindings: () => void; onClose: () => void; onDrill: () => void;
+}) {
   return (
     <aside aria-label={`About ${node.label}`} className="glass flex h-full w-[340px] shrink-0 flex-col border-y-0 border-r-0">
       <div className="flex items-start gap-3 border-b border-[var(--neon-faint)] p-4">
@@ -33,6 +36,18 @@ export function Inspector({ node, onClose, onDrill }: { node: FlowNode; onClose:
             <p className="text-sm leading-relaxed text-[var(--ink)]">{node.inspector[key]}</p>
           </section>
         ))}
+        {(findings.length > 0 || findingsInside > 0) && (
+          <section aria-label="Security findings">
+            <h3 className="label-caps mb-1" style={{ color: "var(--danger)" }}>Security findings</h3>
+            <ul className="space-y-1 text-sm leading-relaxed text-[var(--ink)]">
+              {findings.map((v) => (
+                <li key={v.id}>{v.title} <span style={{ color: CONFIDENCE[v.confidence].color }}>({CONFIDENCE[v.confidence].label})</span></li>
+              ))}
+              {findingsInside > 0 && <li>{findingsInside} {findings.length ? "more " : ""}inside this part</li>}
+            </ul>
+            <button onClick={onShowFindings} className="btn-neon mt-2 rounded-lg px-3 py-1.5 text-xs uppercase tracking-widest">See details</button>
+          </section>
+        )}
         {node.kind === "module" && (
           <section>
             <h3 className="label-caps mb-1" style={{ color: "var(--neon)" }}>Where to find it</h3>

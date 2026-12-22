@@ -3,3 +3,5 @@ dist
 .flowlens
 *.log
 viewer-dist
+test-results
+playwright-report

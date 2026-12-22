@@ -1,14 +1,14 @@
 import type { QuizQuestion } from "@flowlens/schema";
-import type { Answers } from "./storage";
+import { shuffledOptions } from "./question";
 
-export function QuizPanel({ levelTitle, questions, index, onIndex, answers, onAnswer, onRetry, total, totalRight }: {
+export function QuizPanel({ levelTitle, questions, index, onIndex, answerTo, onAnswer, onRetry, total, totalRight }: {
   levelTitle: string; questions: QuizQuestion[]; index: number; onIndex: (i: number) => void;
-  answers: Answers; onAnswer: (qid: string, optionId: string) => void; onRetry: () => void;
+  answerTo: (q: QuizQuestion) => string | undefined; onAnswer: (q: QuizQuestion, optionId: string) => void; onRetry: () => void;
   total: number; totalRight: number;
 }) {
   const q = questions[index];
-  const levelRight = questions.filter((x) => answers[x.id] === x.answerId).length;
-  const levelDone = questions.filter((x) => answers[x.id] !== undefined).length;
+  const levelRight = questions.filter((x) => answerTo(x) === x.answerId).length;
+  const levelDone = questions.filter((x) => answerTo(x) !== undefined).length;
 
   return (
     <aside aria-label="Quiz" className="glass flex h-full w-[380px] shrink-0 flex-col border-y-0 border-r-0">
@@ -17,7 +17,7 @@ export function QuizPanel({ levelTitle, questions, index, onIndex, answers, onAn
         <h2 className="neon-text mt-1 text-base font-semibold tracking-wide">{levelTitle}</h2>
         <div className="mt-3 flex items-center gap-2" role="group" aria-label="Questions">
           {questions.map((x, i) => {
-            const a = answers[x.id];
+            const a = answerTo(x);
             const color = a === undefined ? "var(--neon-dim)" : a === x.answerId ? "var(--good)" : "var(--bad)";
             return (
               <button key={x.id} onClick={() => onIndex(i)} aria-label={`Question ${i + 1}`} aria-current={i === index}
@@ -34,14 +34,14 @@ export function QuizPanel({ levelTitle, questions, index, onIndex, answers, onAn
           <div className="label-caps">Question {index + 1} of {questions.length}</div>
           <p className="text-base leading-relaxed text-[var(--ink)]">{q.prompt}</p>
           <div className="space-y-2">
-            {q.options.map((o, i) => {
-              const chosen = answers[q.id];
+            {shuffledOptions(q).map((o, i) => {
+              const chosen = answerTo(q);
               const answered = chosen !== undefined;
               const isRight = o.id === q.answerId;
               const isChosen = chosen === o.id;
               const color = answered && isRight ? "var(--good)" : answered && isChosen ? "var(--bad)" : "var(--neon-dim)";
               return (
-                <button key={o.id} disabled={answered} onClick={() => onAnswer(q.id, o.id)}
+                <button key={o.id} disabled={answered} onClick={() => onAnswer(q, o.id)}
                   className={`glass flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left text-sm ${answered ? "" : "glass-hover cursor-pointer"}`}
                   style={{ borderColor: color, opacity: answered && !isRight && !isChosen ? 0.5 : 1 }}>
                   <span className="label-caps mt-0.5" style={{ color }}>{String.fromCharCode(65 + i)}</span>
@@ -53,10 +53,10 @@ export function QuizPanel({ levelTitle, questions, index, onIndex, answers, onAn
             })}
           </div>
 
-          {answers[q.id] !== undefined && (
+          {answerTo(q) !== undefined && (
             <div className="rounded-lg border border-[var(--neon-faint)] bg-black/30 p-3" role="status">
-              <div className="label-caps mb-1" style={{ color: answers[q.id] === q.answerId ? "var(--good)" : "var(--bad)" }}>
-                {answers[q.id] === q.answerId ? "Correct" : "Not quite"}
+              <div className="label-caps mb-1" style={{ color: answerTo(q) === q.answerId ? "var(--good)" : "var(--bad)" }}>
+                {answerTo(q) === q.answerId ? "Correct" : "Not quite"}
               </div>
               <p className="text-sm leading-relaxed">{q.explanation}</p>
               <p className="mt-2 text-xs text-[var(--ink-muted)]">The related parts are lit up on the diagram.</p>

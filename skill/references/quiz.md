@@ -20,10 +20,10 @@ Definitions ("what is middleware?"), file or folder names, syntax, function name
 ## Writing them
 
 - Exactly one option is clearly right according to the code, and anyone who read the level's nodes can derive it. Do not rely on facts you did not put in the map.
-- Wrong options are what a beginner would plausibly believe, not nonsense. Do not make the right option longer or more detailed than the others.
+- Wrong options are what a beginner would plausibly believe, not nonsense. Make them as long and as detailed as the right one: if the right option is usually the longest, the quiz can be passed without reading it. `flowlens validate` warns when that happens in more than half the questions.
 - `explanation`: say why the right answer is right, and why the most tempting wrong one is wrong, in two or three sentences, in an encouraging tone.
 - `focusNodeIds` lists the nodes of that level the question is about.
-- **Answer positions.** Do not put the right answer first or second by habit. Across the whole file, rotate it deliberately: for question number k, put it in position (k mod 3) + 1 of the options, then shuffle the other options around it. `flowlens validate` warns if one position holds more than half the answers.
+- **Order does not matter.** The viewer shuffles the options, so put them in any order. Never refer to an option by its letter or position ("option B", "the first answer", "all of the above"): say what the option says.
 
 ## Check before you finish
 

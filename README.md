@@ -29,8 +29,9 @@ Options for `open`: `--port <n>` (default 4173; a free port is chosen if it is b
 ```
 npm install
 npm test
+npm run build                          # builds the viewer, then the CLI, into packages/cli
+npm run test:e2e                       # browser tests of the built viewer (first time: npx playwright install chromium)
 npm run dev -w @flowlens/viewer        # viewer on the bundled example
-npm run build -w flowlens              # builds the viewer, then the CLI, into packages/cli
 node packages/cli/dist/index.js open examples/voice-notes.flow.json
 ```
 

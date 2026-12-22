@@ -4,6 +4,8 @@ import type { FlowDocument } from "./types.js";
 
 export interface ValidationResult {
   ok: boolean;
+  /** The map can be drawn, even if it has quality errors that should be fixed. */
+  viewable: boolean;
   doc?: FlowDocument;
   issues: Issue[];
 }
@@ -17,8 +19,9 @@ export function validateFlow(input: unknown): ValidationResult {
       path: "$" + i.path.map((p) => (typeof p === "number" ? `[${p}]` : `.${p}`)).join(""),
       message: i.message,
     }));
-    return { ok: false, issues };
+    return { ok: false, viewable: false, issues };
   }
   const issues = crossCheck(parsed.data);
-  return { ok: !issues.some((i) => i.level === "error"), doc: parsed.data, issues };
+  const errors = issues.filter((i) => i.level === "error");
+  return { ok: errors.length === 0, viewable: errors.every((i) => i.quality), doc: parsed.data, issues };
 }

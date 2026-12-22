@@ -17,7 +17,7 @@ for (let n = 1; ; n++) {
   if (!existsSync(file)) break;
   const flow = JSON.parse(readFileSync(file, "utf8"));
   const s = score(flow, testCase);
-  console.log(`run ${n}: found ${s.found}/${s.expected}, findings ${s.findings}, unlisted ${s.unlisted.length}, policy-excluded ${s.policyViolations.length}, quiz ${JSON.stringify(quizShape(flow).answerPositions)}`);
+  console.log(`run ${n}: found ${s.found}/${s.expected}, findings ${s.findings}, unlisted ${s.unlisted.length}, policy-excluded ${s.policyViolations.length}, quiz ${JSON.stringify(quizShape(flow))}`);
   s.unlisted.forEach((u) => console.log("   unlisted:", u));
   s.policyViolations.forEach((u) => console.log("   excluded:", u));
   if (s.missedIds.length) console.log("   missed:", s.missedIds.join(", "));
