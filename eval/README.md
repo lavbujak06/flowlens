@@ -2,7 +2,7 @@
 
 Runs the skill with Claude Code on a pinned, sanitized, deliberately vulnerable project and scores the findings against known ground truth.
 
-    npm run build -w flowlens
+    npm run build
     node eval/run.mjs dvna --runs 3 --label mine        # or: nodegoat
     node eval/rescore.mjs dvna mine                     # rescore saved runs offline
 

@@ -1,9 +1,10 @@
 {
   "name": "flowlens-monorepo",
   "private": true,
+  "license": "MIT",
   "workspaces": ["packages/*"],
   "scripts": {
-    "build": "npm run build -w flowlens",
+    "build": "npm run build -w flowlens && node scripts/build-plugin.mjs",
     "test": "npm test --workspaces --if-present",
     "test:e2e": "npm run test:e2e -w @flowlens/viewer --",
     "typecheck": "npm run typecheck --workspaces --if-present"
