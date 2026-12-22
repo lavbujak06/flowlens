@@ -11,7 +11,7 @@ test("a half-written file keeps the last good map on screen", async ({ page, ope
   await expect(page.getByText("VoiceNotes")).toHaveCount(0);
 
   app.write(myMap((d) => { d.children[0].label = "Shopper"; }));
-  await expect(node(page, "user")).toContainText("Shopper");
+  await expect(page.getByRole("button", { name: "Shopper, read about it" })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
@@ -50,10 +50,7 @@ test("a map that only needs better content still opens", async ({ page, open }) 
 });
 
 test("zooming still works when a remade map no longer has the level you were in", async ({ page, open }) => {
-  const zoomInto = async (id: string) => {
-    await node(page, id).click();
-    await page.getByRole("button", { name: /zoom in to see inside/i }).click();
-  };
+  const zoomInto = (id: string) => node(page, id).click();
   const app = await open(myMap());
   await page.goto(app.url);
   await zoomInto("voice-pipeline");

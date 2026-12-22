@@ -35,7 +35,8 @@ Write `.flowlens/context.md` as you go, in plain notes: the stack, every entry p
 
 `flow.json` is a recursive tree. Every node that has `children` is one zoom level and owns that level's `edges` and `quiz`.
 
-- Top level: 2 to 9 nodes. The top level shows the whole picture; lower levels show how one node works inside.
+- Top level: 2 to 9 nodes. The top level shows the whole picture; lower levels show how one node works inside (also 2 to 9).
+- Only a large project (see `references/large-repos.md`) may go above 9 at the top, up to 30, and only for parts that are truly separate, such as different services. Above 14 the viewer folds the least connected parts into numbered dots. Never split a part just to reach a higher number.
 - Nodes with `kind: "module"` are the floor: they list the `files` they stand for and have no children. `actor` nodes (a user, an outside system) are also leaves.
 - `system`, `feature` and `step` nodes may have children. Only add children where there is something worth seeing. Keep depth to 4 or less in practice (hard limit 6).
 - Every node must have at least one edge to another node in its level. If nothing connects to it, either you missed a handoff or it belongs in `notMapped`.
